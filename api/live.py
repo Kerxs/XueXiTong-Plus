@@ -7,6 +7,27 @@ from api.config import GlobalConst as gc
 from api.logger import logger
 
 
+def accepted(text) -> bool:
+    """Whether 学习通 accepted a saveTimePc report. It used to answer the plain text "@success"; since
+    late 2026 it answers JSON: {"result":1,"msg":"","legacy":"@success","data":{"accepted":true,...}}.
+    Both are understood; anything else counts as not accepted."""
+    body = str(text or "").strip()
+    if body == "@success":
+        return True
+    try:
+        data = json.loads(body)
+    except (TypeError, ValueError):
+        return False
+    if not isinstance(data, dict):
+        return False
+    inner = data.get("data")
+    if isinstance(inner, dict) and inner.get("accepted") is False:
+        return False
+    if data.get("legacy") == "@success":
+        return True
+    return data.get("result") in (1, "1", True)
+
+
 class Live:
     def __init__(self, attachment: dict, defaults: dict, course_id: str):
         self.attachment = attachment
@@ -38,7 +59,11 @@ class Live:
             response = session.get(url, headers=self.headers, timeout=10)
             response.raise_for_status()
             logger.debug(f"直播时长提交响应: {response.text}")
-            return response.text.strip() == "@success"  # 响应为@success表示提交成功
+            if accepted(response.text):
+                return True
+            # not understood: say what came back, so a new answer format shows in the log
+            logger.warning(f"直播时长提交未被接受，返回: {response.text.strip()[:200]}")
+            return False
         except Exception as e:
             logger.error(f"提交直播时长失败: {str(e)}")
             return False

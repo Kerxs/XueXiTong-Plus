@@ -1,5 +1,34 @@
 # 学习通 PLUS 匿名统计后台
 
+同一份 `worker.js` 有两种部署方式：
+
+- **自建服务器（1.3.3 起在用）**：华为云 ECS（Debian 12），`selfhost/server.js` 用 Node 22 运行 `worker.js`，数据存在 SQLite 文件里，HTTPS 端口 8443，自签证书由应用内置（证书钉扎）。
+- **Cloudflare Worker + D1**（1.3.2 及以前在用）：见下文“部署到 Cloudflare”。
+
+## 自建服务器
+
+| 文件 | 作用 |
+|---|---|
+| `selfhost/server.js` | HTTPS 服务，把请求交给 `worker.js`，每天清理一次 |
+| `selfhost/d1.js` | `worker.js` 用到的 D1 接口，换成 Node 自带的 SQLite（测试和本机预览也用它） |
+| `selfhost/install.sh` | 安装 / 更新：Node 22、服务用户、目录、自签证书、管理密码、systemd 服务 |
+| `selfhost/xxtplus-telemetry.service` | systemd 服务 |
+
+安装或更新（在服务器上，以 root 运行；先把 `worker.js`、`schema.sql`、`package.json` 和 `selfhost/` 传到同一个目录）：
+
+```bash
+bash selfhost/install.sh <服务器公网 IP 或域名> 8443
+```
+
+- 第一次安装会生成自签证书（`/etc/xxtplus-telemetry/cert.pem`，10 年）和 32 位管理密码（只显示一次，存在 `/etc/xxtplus-telemetry/env`）。再次运行只更新程序，证书和密码不变。
+- 云服务器的安全组要放行 TCP 8443 入方向。
+- 数据库：`/var/lib/xxtplus-telemetry/telemetry.db`。日志：`journalctl -u xxtplus-telemetry`。
+- 改管理密码：编辑 `/etc/xxtplus-telemetry/env` 的 `ADMIN_TOKEN`（至少 12 位），然后 `systemctl restart xxtplus-telemetry`。
+- **换证书要发新版应用**：应用只信任 `api/telemetry.py` 里 `TELEMETRY_CERT` 这张证书。删掉 `cert.pem` / `key.pem` 重跑 `install.sh` 会生成新证书，必须把新证书填进 `TELEMETRY_CERT` 并发布新版本，否则已安装的应用都无法上报。
+- 管理页面：`https://<IP>:8443/`，浏览器会提示证书不受信任（自签证书），确认继续即可。
+
+## 部署到 Cloudflare（旧方式）
+
 一个 Cloudflare Worker：接收应用上报的匿名统计，存进 D1 数据库，并提供一个带密码的管理页面。免费额度足够（Workers 每天 10 万次请求，D1 每天 10 万次写入）。
 
 | 文件 | 作用 |

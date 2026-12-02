@@ -1,0 +1,26 @@
+[Unit]
+Description=XueXiTong Plus anonymous statistics
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=xxtplus
+Group=xxtplus
+WorkingDirectory=/opt/xxtplus-telemetry
+EnvironmentFile=/etc/xxtplus-telemetry/env
+ExecStart=/opt/node/bin/node /opt/xxtplus-telemetry/selfhost/server.js
+Restart=on-failure
+RestartSec=5
+# hardening: the service only needs its database folder and to read its settings
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+ReadWritePaths=/var/lib/xxtplus-telemetry
+AmbientCapabilities=
+CapabilityBoundingSet=
+MemoryMax=256M
+
+[Install]
+WantedBy=multi-user.target

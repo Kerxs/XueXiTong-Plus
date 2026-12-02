@@ -1,23 +1,13 @@
 // A local preview of the worker without Cloudflare: node test/dev-server.js [port]
 // Uses an in-memory database with a few made-up reports. Admin password: local-preview-password
-import { readFileSync } from "node:fs";
 import { createServer } from "node:http";
-import { DatabaseSync } from "node:sqlite";
 
 import worker from "../worker.js";
+import { openD1 } from "../selfhost/d1.js";
 
-const db = new DatabaseSync(":memory:");
-db.exec(readFileSync(new URL("../schema.sql", import.meta.url), "utf8"));
-const statement = (sql, args = []) => ({
-  bind: (...values) => statement(sql, values),
-  run: async () => { db.prepare(sql).run(...args); return { success: true }; },
-  all: async () => ({ results: db.prepare(sql).all(...args) }),
-  first: async () => db.prepare(sql).get(...args) ?? null,
-});
-const env = {
-  ADMIN_TOKEN: "local-preview-password",
-  DB: { prepare: (sql) => statement(sql), batch: async (list) => { for (const s of list) await s.run(); return []; } },
-};
+const DB = openD1(":memory:");
+const db = DB.raw;
+const env = { ADMIN_TOKEN: "local-preview-password", DB };
 
 if (process.argv.includes("--sample")) {
   const hex = (n) => n.toString(16).padStart(32, "0");

@@ -1,27 +1,12 @@
 // node --test test/   (Node 22.5+: uses the built-in node:sqlite as a stand-in for D1)
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
-import { DatabaseSync } from "node:sqlite";
 import { test } from "node:test";
 
 import worker, { clean, prune } from "../worker.js";
+import { openD1 } from "../selfhost/d1.js";
 
-/** The part of the D1 API the worker uses, on an in-memory SQLite database. */
-function fakeD1() {
-  const db = new DatabaseSync(":memory:");
-  db.exec(readFileSync(new URL("../schema.sql", import.meta.url), "utf8"));
-  const statement = (sql, args = []) => ({
-    bind: (...values) => statement(sql, values),
-    run: async () => { db.prepare(sql).run(...args); return { success: true }; },
-    all: async () => ({ results: db.prepare(sql).all(...args) }),
-    first: async () => db.prepare(sql).get(...args) ?? null,
-  });
-  return {
-    raw: db,
-    prepare: (sql) => statement(sql),
-    batch: async (list) => { for (const s of list) await s.run(); return []; },
-  };
-}
+/** The part of the D1 API the worker uses, on an in-memory SQLite database (selfhost/d1.js). */
+const fakeD1 = () => openD1(":memory:");
 
 const ID = "0123456789abcdef0123456789abcdef";
 const report = (extra = {}) => ({

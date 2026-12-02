@@ -145,5 +145,35 @@ class LivePreviewTest(unittest.TestCase):
         self.assertEqual(events[0].message, "")
 
 
+class SaveTimeAnswerTest(unittest.TestCase):
+    """saveTimePc answered "@success" before; since late 2026 it answers JSON (12-02 run log)."""
+    NEW = ('{"result":1,"msg":"","legacy":"@success","data":{"accepted":true,"live":{"ifreview":0,'
+           '"duration":2503,"livestatus":4,"playback":true,"serverTime":1796212380,"liveId":7000292481111719}}}')
+
+    def test_both_formats_are_accepted(self):
+        from api.live import accepted
+        self.assertTrue(accepted("@success"))
+        self.assertTrue(accepted(" @success 	"))
+        self.assertTrue(accepted(self.NEW))
+        self.assertTrue(accepted('{"result":1}'))
+
+    def test_refusals_and_garbage(self):
+        from api.live import accepted
+        self.assertFalse(accepted('{"result":1,"legacy":"@success","data":{"accepted":false}}'))
+        self.assertFalse(accepted('{"result":0,"msg":"直播不存在"}'))
+        self.assertFalse(accepted("<html>error</html>"))
+        self.assertFalse(accepted(""))
+        self.assertFalse(accepted("[1]"))
+        self.assertFalse(accepted(None))
+
+    def test_do_finish_with_the_new_answer(self):
+        from api.live import Live
+        live = Live({"property": {"streamName": "s", "vdoid": "v", "title": "第二次直播"}}, {"userid": "1"}, "c")
+        session = mock.Mock()
+        session.get.return_value = mock.Mock(text=self.NEW, raise_for_status=lambda: None)
+        with mock.patch("api.live.SessionManager.get_session", return_value=session), mock.patch("api.live.logger"):
+            self.assertTrue(live.do_finish())
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -92,7 +92,7 @@ pwsh -NoProfile -ExecutionPolicy Bypass -File .\build_windows.ps1
 生成 `dist\XueXiTong-Plus-Setup-<版本>.exe`、`dist\XueXiTong-Plus-Windows-<版本>.zip` 和 `dist\学习通PLUS\`。
 
 - 安卓版：见 [android/README.md](android/README.md)。
-- 统计后台（Cloudflare Worker）：见 [server/telemetry/README.md](server/telemetry/README.md)。
+- 统计后台（自建服务器，华为云；也可部署为 Cloudflare Worker）：见 [server/telemetry/README.md](server/telemetry/README.md)。
 - 开发说明：[CLAUDE.md](CLAUDE.md)；开发工具和检查命令：[requirements-dev.txt](requirements-dev.txt)。
 
 ## 致谢

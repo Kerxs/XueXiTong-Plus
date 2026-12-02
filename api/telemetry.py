@@ -37,10 +37,26 @@ from pathlib import Path
 from urllib.parse import quote, urlsplit
 
 REPO = "Kerxs/XueXiTong-Plus"
-# The collector (server/telemetry, a Cloudflare Worker). Empty: nothing is uploaded.
+# The collector (server/telemetry, self-hosted on a Huawei Cloud server since 1.3.3; it used to be a
+# Cloudflare Worker, slow and unreliable from mainland China). Empty: nothing is uploaded.
 # Used by the released apps only (the packaged Windows build and the Android app): running from
 # source — development, tests, measurements — never uploads unless XXTPLUS_TELEMETRY_URL says where.
-TELEMETRY_URL = "https://xxtplus-telemetry.q26112419.workers.dev/v1/report"
+TELEMETRY_URL = "https://113.44.140.180:8443/v1/report"
+# The collector is reached by IP address, so its certificate is self-signed: the app trusts exactly
+# this certificate for TELEMETRY_URL (pinned) — still encrypted, and only that server can answer.
+# A new certificate on the server (selfhost/install.sh) needs a new app release.
+TELEMETRY_CERT = """-----BEGIN CERTIFICATE-----
+MIIBnjCCAUSgAwIBAgIUPxCkBNlopGqCPazLUhRi1s1vQ5AwCgYIKoZIzj0EAwIw
+HDEaMBgGA1UEAwwReHh0cGx1cy10ZWxlbWV0cnkwHhcNMjYxMjAyMTI1MzM4WhcN
+MzYxMTI5MTI1MzM4WjAcMRowGAYDVQQDDBF4eHRwbHVzLXRlbGVtZXRyeTBZMBMG
+ByqGSM49AgEGCCqGSM49AwEHA0IABEwHfcrNvQ1KfzxpDb5RDHYmFjs47dZLjA7x
+nsI6XxvzxJtSQA5ZzL2rJHRty+4kflSSqdnKuku54ilrUo59ChCjZDBiMB0GA1Ud
+DgQWBBQ9BVyFubMX+pLktjKCnU8n/5zDnDAfBgNVHSMEGDAWgBQ9BVyFubMX+pLk
+tjKCnU8n/5zDnDAPBgNVHRMBAf8EBTADAQH/MA8GA1UdEQQIMAaHBHEsjLQwCgYI
+KoZIzj0EAwIDSAAwRQIhAJUAhNoNQ3ma5+K+ayamPyC9c0mO0QhdavNwCyXX24KU
+AiAKZ4Tja0CKzrZbVsUycRLzvq2144BwcHRA41q0ZFyN4w==
+-----END CERTIFICATE-----
+"""
 STATS_FILE = "stats.json"
 QUEUE_FILE = "telemetry_queue_{}.json"      # one per process kind (gui / worker): no shared writes
 MAX_BODY = 6000          # GitHub's prefilled issue URL gets unreliable beyond ~8 KB
@@ -389,13 +405,24 @@ def upload_url() -> str:
     return ""
 
 
+def _pinned_context():
+    """TLS that trusts only the collector's own certificate (TELEMETRY_CERT): no system CA is needed
+    or used, and no other server can pass for it. The certificate names the server's IP address."""
+    import ssl
+
+    context = ssl.create_default_context(cadata=TELEMETRY_CERT)
+    context.check_hostname = True
+    return context
+
+
 def _post(url: str, report: dict) -> bool:
     import urllib.request
 
     request = urllib.request.Request(
         url, data=json.dumps(report, ensure_ascii=False).encode("utf-8"), method="POST",
         headers={"Content-Type": "application/json", "User-Agent": "XueXiTong-Plus"})
-    with urllib.request.urlopen(request, timeout=UPLOAD_TIMEOUT) as response:  # noqa: S310 - https, checked above
+    context = _pinned_context() if url == TELEMETRY_URL else None
+    with urllib.request.urlopen(request, timeout=UPLOAD_TIMEOUT, context=context) as response:  # noqa: S310 - https, checked above
         return 200 <= response.status < 300
 
 
