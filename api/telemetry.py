@@ -267,7 +267,7 @@ def _platform() -> str:
 def _report(kind: str, counts: dict, timings: dict | None = None, gauges: dict | None = None,
             crash: dict | None = None) -> dict:
     report = {
-        "v": SCHEMA, "kind": kind, "id": install_id(), "app": os.environ.get("XXTPLUS_VERSION", "")[:20],
+        "v": SCHEMA, "kind": kind, "id": install_id(), "app": app_version()[:20],
         "os": _platform(), "proc": _process, "day": time.strftime("%Y-%m-%d"),
         "counts": {k: int(v) for k, v in counts.items() if _ok(k) and v},
     }
@@ -317,7 +317,7 @@ def save(kind: str = "run") -> None:
         counts.update(run)
         data.update({
             "id": install_id(),
-            "version": os.environ.get("XXTPLUS_VERSION", data.get("version", "")),
+            "version": os.environ.get("XXTPLUS_VERSION") or data.get("version") or app_version(),
             "platform": _platform(),
             "since": data.get("since") or time.strftime("%Y-%m-%d"),
             "updated": time.strftime("%Y-%m-%d"),
@@ -403,6 +403,21 @@ def upload_url() -> str:
     if parts.scheme == "https" or (parts.scheme == "http" and parts.hostname in ("127.0.0.1", "localhost")):
         return url
     return ""
+
+
+def app_version() -> str:
+    """The version reported with the statistics. The window passes it to the task process
+    (XXTPLUS_VERSION); a task process started some other way (on its own, or a build of someone's
+    own) used to report none, which the collector lists as "unknown"."""
+    version = os.environ.get("XXTPLUS_VERSION", "").strip()
+    if version:
+        return version
+    try:
+        from core.version import APP_VERSION
+
+        return APP_VERSION
+    except Exception:  # noqa: BLE001
+        return ""
 
 
 def _pinned_context():

@@ -8,12 +8,39 @@ import sys
 from pathlib import Path
 
 
+class _QuietStream:
+    """stdout / stderr that do not raise when the app's end of the pipe is gone or invalid
+    (OSError, e.g. [Errno 22] on Windows): the run goes on and finishes its work."""
+
+    def __init__(self, stream):
+        self._stream = stream
+
+    def write(self, text):
+        try:
+            return self._stream.write(text)
+        except OSError:
+            return len(text)
+
+    def flush(self):
+        try:
+            self._stream.flush()
+        except OSError:
+            pass
+
+    def __getattr__(self, name):
+        return getattr(self._stream, name)
+
+
 def _utf8_streams() -> None:
     """The GUI reads our output as UTF-8. The packaged exe ignores PYTHONUTF8 and would
     otherwise write in the system code page (GBK on Chinese Windows) -> garbled log."""
     for stream in (sys.stdout, sys.stderr):
         if stream is not None and hasattr(stream, "reconfigure"):
             stream.reconfigure(encoding="utf-8", errors="replace")
+    if sys.stdout is not None:
+        sys.stdout = _QuietStream(sys.stdout)
+    if sys.stderr is not None:
+        sys.stderr = _QuietStream(sys.stderr)
 
 
 COURSES_PREFIX = "__CX_COURSES__"

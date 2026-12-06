@@ -7,6 +7,7 @@ import secrets
 import re
 import threading
 import time
+import unicodedata
 from urllib.parse import urlsplit
 from difflib import SequenceMatcher
 from enum import Enum, IntEnum
@@ -313,17 +314,31 @@ def clean_res(res):
     return cleaned_res
 
 
-def normalize_text(text: str) -> str:
+# CJK radical characters 学习通 puts in place of ordinary ones (font anti-scraping: "⻣干结构" for
+# "骨干结构", upstream #655). The Kangxi radicals (U+2F00…) are handled by NFKC; these supplement
+# radicals (U+2E80…) have no NFKC mapping.
+_RADICALS = str.maketrans({
+    '⻛': '风', '⻔': '门', '⻋': '车', '⻢': '马', '⻣': '骨', '⻝': '食', '⻜': '飞', '⻥': '鱼',
+    '⻦': '鸟', '⻓': '长', '⻅': '见', '⻆': '角', '⻚': '页', '⻨': '麦', '⻩': '黄', '⻬': '齐',
+    '⻮': '齿', '⻯': '龙', '⻰': '龟', '⻊': '足', '⻁': '虎', '⻄': '西', '⻉': '贝', '⻈': '讠',
+    '⻑': '镸', '⻒': '镸', '⻓': '长', '⻙': '韦', '⻗': '雨', '⻘': '青', '⻙': '韦', '⻤': '鬼',
+    '⻧': '卤', '⻨': '麦', '⻪': '黾', '⻫': '齐', '⻭': '齿', '⻱': '龟', '⺁': '厂', '⺇': '几',
+    '⺈': '刀', '⺊': '卜', '⺌': '小', '⺍': '小', '⺏': '尢', '⺒': '巳', '⺓': '幺', '⺛': '旡',
+    '⺝': '月', '⺟': '母', '⺠': '民', '⺣': '火', '⺦': '丬', '⺨': '犭', '⺩': '王', '⺫': '目',
+    '⺬': '示', '⺭': '礻', '⺮': '竹', '⺶': '羊', '⺷': '羊', '⺸': '羊', '⺻': '聿', '⺼': '肉',
+    '⻃': '襾', '⻌': '辶', '⻍': '辶', '⻎': '辶', '⻏': '阝', '⻖': '阝', '⻗': '雨', '⻟': '饣',
+})
+
+
+def normalize_chars(text) -> str:
+    """Ordinary characters for disguised ones (radicals, full-width forms); text otherwise kept."""
     if not isinstance(text, str):
         text = str(text)
-    # 统一常见异体字符，降低“风/⻛”类差异导致的匹配失败。
-    char_map = str.maketrans({
-        '⻛': '风',
-        '⻔': '门',
-        '⻋': '车',
-        '⻢': '马',
-    })
-    normalized = text.translate(char_map)
+    return unicodedata.normalize("NFKC", text.translate(_RADICALS))
+
+
+def normalize_text(text: str) -> str:
+    normalized = normalize_chars(text)
     normalized = re.sub(r'^[A-Za-z]\s*[.、:：)?）]?\s*', '', normalized)
     normalized = re.sub(r'\s+', '', normalized)
     normalized = re.sub(r'[，。！？；：,.!?;:()（）\[\]【】"“”‘’\-_/\\|]', '', normalized)
@@ -340,6 +355,9 @@ def best_option_by_similarity(target: str, options: list, threshold: float = 0.8
     target_norm = normalize_text(target)
     if not target_norm:
         return ""
+    if len(target_norm) <= 4:
+        # one different character in a 4-character option is already 0.75 (upstream #655)
+        threshold = min(threshold, 0.75)
 
     best_letter = ""
     best_score = 0.0
@@ -360,8 +378,8 @@ def best_option_by_similarity(target: str, options: list, threshold: float = 0.8
 
 
 def is_subsequence(a, o):
-    iter_o = iter(o.lower())
-    return all(c in iter_o for c in a.lower())
+    iter_o = iter(normalize_chars(o).lower())
+    return all(c in iter_o for c in normalize_chars(a).lower())
 
 
 def random_answer(options: str, q_type: str) -> str:

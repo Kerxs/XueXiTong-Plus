@@ -104,6 +104,9 @@ GROUPS: list[dict] = [
                "章节里的课件、教案等打开一次，学习通即记为完成"),
             _f("common", "auto_live", "switch", "直播", "true",
                "按直播的时长逐分钟观看（1 倍速，一场直播要等它的时长那么久）；还没开始或没有回放的直播会提醒你"),
+            _f("common", "parallel_media", "switch", "同时看多个视频", "false",
+               "默认一次只看一个视频（章节检测、课件等照常并行）。开启后不同章节的视频同时播放，更快，"
+               "但学习通可能判定异常并清掉已看的进度（回溯）"),
             _f("common", "auto_homework", "switch", "作业", "true",
                "每次运行都会查看每门课的“作业”栏目，未完成的用答题来源自动作答"),
             _f("common", "homework_submit", "switch", "作业自动提交", "true",

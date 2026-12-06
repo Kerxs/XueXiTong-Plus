@@ -22,10 +22,27 @@ _lock = threading.Lock()
 
 def is_network_error(exc: BaseException) -> bool:
     """Connection-level failures (not HTTP error statuses or parsing problems)."""
-    if isinstance(exc, (requests.ConnectionError, requests.Timeout, ConnectionError, TimeoutError, socket.gaierror)):
+    if isinstance(exc, (requests.ConnectionError, requests.Timeout, requests.exceptions.ChunkedEncodingError,
+                        ConnectionError, TimeoutError, socket.gaierror)):
         return True
     cause = exc.__cause__ or exc.__context__
     return cause is not None and cause is not exc and is_network_error(cause)
+
+
+def retry(fn, what: str = "请求", attempts: int = 5, wait=None):
+    """Call fn(); on a network error wait for the network and try again (``attempts`` in all).
+    Other errors are raised at once. The statistics showed whole runs ending on one dropped
+    connection while the course list was read."""
+    wait = wait or wait_for_network
+    for attempt in range(1, attempts + 1):
+        try:
+            return fn()
+        except Exception as e:
+            if attempt >= attempts or not is_network_error(e):
+                raise
+            logger.warning(f"{what}时网络出错（{type(e).__name__}），等网络恢复后重试（第 {attempt} 次）")
+            wait()
+            time.sleep(min(10, 2 * attempt))
 
 
 def online(timeout: float = 5.0) -> bool:

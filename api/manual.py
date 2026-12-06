@@ -104,7 +104,10 @@ def _what(item: dict) -> str:
 
 
 def _emit(item: dict, **flags) -> None:
-    print(PREFIX + json.dumps({**item, **flags}, ensure_ascii=False), flush=True)
+    try:
+        print(PREFIX + json.dumps({**item, **flags}, ensure_ascii=False), flush=True)
+    except OSError:          # the app's end of the pipe is gone: the run goes on
+        pass
 
 
 def report(course: dict, point: dict, job: dict, urgent: bool = False) -> None:
@@ -190,7 +193,7 @@ def resolve(course: dict, name: str) -> None:
                 gone.append(_pending.pop(key)["item"])
     for item in gone:
         logger.info(f"已自动完成，不再需要手动处理：{item['kind']}「{item['name']}」")
-        print(PREFIX + json.dumps({**item, "resolved": True}, ensure_ascii=False), flush=True)
+        _emit(item, resolved=True)
 
 
 def items() -> list[dict]:

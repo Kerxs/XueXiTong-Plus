@@ -1528,6 +1528,10 @@ class AI(Tiku):
     RETRY_AFTER = 300
     _down: dict = {}                 # (endpoint, model) -> time.time() until which it is skipped
 
+    QUESTION_ONLY = "question"       # _switch_reason: this provider refused this question only
+    _CONTENT_FILTER = re.compile(r"data_inspection_failed|content[_ ]?filter|content_policy|sensitive|inappropriate"
+                                 r"|risk|moderation|敏感|违规|不安全|安全审核|内容审核", re.IGNORECASE)
+
     @staticmethod
     def _switch_reason(exc: Exception):
         """How long to skip a service after this error (float('inf') = the rest of the run), or None
@@ -1535,6 +1539,10 @@ class AI(Tiku):
         and another service would not do better."""
         if isinstance(exc, ValueError) and "API Key" in str(exc):
             return float("inf")
+        if isinstance(exc, openai.BadRequestError) and AI._CONTENT_FILTER.search(str(exc)) and "image" not in str(exc).lower():
+            # Chinese providers often refuse political questions with a 400 (upstream #576): another
+            # provider may answer. The provider is fine otherwise: not skipped for the next question.
+            return AI.QUESTION_ONLY
         if isinstance(exc, (openai.AuthenticationError, openai.PermissionDeniedError, openai.NotFoundError)):
             return float("inf")
         if isinstance(exc, (openai.RateLimitError, openai.APIConnectionError, openai.InternalServerError)):
@@ -1570,15 +1578,19 @@ class AI(Tiku):
                 result = call()
             except Exception as exc:
                 skip = self._switch_reason(exc)
-                if skip is not None:
+                if skip is not None and skip != AI.QUESTION_ONLY:
                     AI._down[mark(profile)] = now + skip
                 if skip is None or n == len(order) - 1:
                     raise
                 from api import telemetry
 
                 telemetry.count("ai.failover")
-                logger.warning(f"AI 服务商 {self._label(profile)} 出错：{self._explain_error(exc)}；"
-                               f"改用 {self._label(order[n + 1])}")
+                if skip == AI.QUESTION_ONLY:
+                    logger.warning(f"AI 服务商 {self._label(profile)} 拒绝回答这道题（内容审核），"
+                                   f"改问 {self._label(order[n + 1])}")
+                else:
+                    logger.warning(f"AI 服务商 {self._label(profile)} 出错：{self._explain_error(exc)}；"
+                                   f"改用 {self._label(order[n + 1])}")
                 continue
             if profile is not profiles[0] and getattr(self, "_announced", None) != mark(profile):
                 self._announced = mark(profile)

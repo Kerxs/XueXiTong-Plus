@@ -16,6 +16,7 @@ from __future__ import annotations
 import base64
 import io
 import re
+from urllib.parse import urljoin
 
 from api.logger import logger
 
@@ -34,6 +35,8 @@ def image_urls(q_info: dict) -> list[str]:
         url = url.strip()
         if url.startswith("//"):
             url = "https:" + url
+        elif url.startswith("/"):
+            url = urljoin(REFERER, url)          # "/ananas/…" on the page (upstream #645)
         if url.startswith(("http://", "https://", "data:image/")) and url not in urls:
             urls.append(url)
     return urls[:MAX_IMAGES]

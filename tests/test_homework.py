@@ -188,9 +188,11 @@ class SettingsTest(unittest.TestCase):
 
         group = next(g for g in advanced.GROUPS if g["id"] == "auto")
         ids = [f["id"] for f in group["fields"]]
-        self.assertEqual(ids, ["common.auto_documents", "common.auto_live", "common.auto_homework", "common.homework_submit",
+        self.assertEqual(ids, ["common.auto_documents", "common.auto_live", "common.parallel_media", "common.auto_homework", "common.homework_submit",
                                "common.watch_activities"])
-        self.assertTrue(all(f["default"] == "true" for f in group["fields"]))
+        # every automation is on by default; watching several videos at once is off (1.3.4)
+        self.assertTrue(all(f["default"] == ("false" if f["id"] == "common.parallel_media" else "true")
+                            for f in group["fields"]))
 
 
 if __name__ == "__main__":

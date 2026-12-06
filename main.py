@@ -311,6 +311,13 @@ AUTOMATED_JOB_TYPES = ("video", "workid")
 AUTO_DOCUMENTS = True
 # 直播 (设置 → 自动完成): the watch time is reported minute by minute for the stream's length.
 AUTO_LIVE = True
+# Videos, audio and live streams are watched one at a time across all chapters (设置 → 自动完成 →
+# 同时看多个视频 turns it off). Several people report 学习通 resetting the watched progress ("回溯")
+# after videos were played side by side (upstream Samueli924/chaoxing #588 / #641); quizzes,
+# documents and the rest still run in parallel.
+PARALLEL_MEDIA = False
+MEDIA_TYPES = ("video", "live")
+MEDIA_LOCK = threading.Lock()
 
 
 def _automated(job: dict) -> bool:
@@ -321,6 +328,16 @@ def _automated(job: dict) -> bool:
 
 def process_job(chaoxing: Chaoxing, course: dict, job: dict, job_info: dict, speed: float,
                 point: dict | None = None) -> StudyResult:
+    """One task point. Videos / audio / live streams wait for their turn (MEDIA_LOCK) unless
+    PARALLEL_MEDIA: only one plays at a time."""
+    if job.get("type") in MEDIA_TYPES and not PARALLEL_MEDIA and _automated(job):
+        with MEDIA_LOCK:
+            return _process_job(chaoxing, course, job, job_info, speed, point)
+    return _process_job(chaoxing, course, job, job_info, speed, point)
+
+
+def _process_job(chaoxing: Chaoxing, course: dict, job: dict, job_info: dict, speed: float,
+                 point: dict | None = None) -> StudyResult:
     """处理单个任务点：自动完成视频（含音频）和章节检测，其他内容提醒用户手动完成"""
     # 桌面版暂停时，不开始新的任务点
     pause.wait_if_paused()
@@ -847,7 +864,10 @@ def unfinished_chapters(chaoxing: Chaoxing, courses: list[dict]) -> tuple[list[C
             logger.debug(f"重新读取章节列表失败: {course.get('title', '')}: {e}")
             continue
         done = sum(1 for p in points if p.get("has_finished"))
-        stats[course.get("title", "")] = (done, len(points))
+        name = course.get("title", "")
+        if sum(1 for c in courses if c.get("title") == name) > 1:
+            name = f"{name}（班级 {course.get('clazzId', '')}）"   # the same course in two classes
+        stats[name] = (done, len(points))
         left += [ChapterTask(point=p, index=i, course=course) for i, p in enumerate(points) if not p.get("has_finished")]
     return left, stats
 
@@ -888,6 +908,10 @@ def process_chapter(chaoxing: Chaoxing, course: dict[str, Any], point: dict[str,
         pass
 
     job_results: list[StudyResult] = []
+    if not PARALLEL_MEDIA:
+        # videos wait for their turn: do this chapter's quizzes, documents … first, so a chapter
+        # does not sit idle in the queue for the video with work it could already be doing
+        jobs = sorted(jobs, key=lambda j: j.get("type") in MEDIA_TYPES)
     for job in jobs:
         with telemetry.timed(f"task.{job.get('type') if _automated(job) else 'other'}"):
             result = process_job(chaoxing, course, job, job_info, speed, point)
@@ -996,7 +1020,11 @@ def main():
         telemetry.configure(str_to_bool(common_config.get("telemetry", True)), os.getcwd())
         telemetry.flush()                      # reports a previous run could not send
         telemetry.gauge("cfg.jobs", int(common_config.get("jobs", 1) or 1))
-        global AUTO_DOCUMENTS, AUTO_LIVE
+        global AUTO_DOCUMENTS, AUTO_LIVE, PARALLEL_MEDIA
+        PARALLEL_MEDIA = str_to_bool(common_config.get("parallel_media", False))
+        telemetry.gauge("cfg.parallel_media", 1 if PARALLEL_MEDIA else 0)
+        if not PARALLEL_MEDIA and int(common_config.get("jobs", 1) or 1) > 1:
+            logger.info("视频一次只看一个（避免学习通判定异常、清掉已看的进度），章节检测等其他任务照常并行")
         AUTO_DOCUMENTS = str_to_bool(common_config.get("auto_documents", True))
         AUTO_LIVE = str_to_bool(common_config.get("auto_live", True))
         auto_homework = str_to_bool(common_config.get("auto_homework", True))
@@ -1030,8 +1058,8 @@ def main():
         if not _login_state["status"]:
             raise LoginError(_login_state["msg"])
 
-        # 获取所有的课程列表
-        all_course = chaoxing.get_course_list()
+        # 获取所有的课程列表（断网 / 超时：等网络恢复再读，不让整次运行退出）
+        all_course = net.retry(chaoxing.get_course_list, "读取课程列表")
 
         # 过滤要学习的课程
         course_task = filter_courses(all_course, common_config.get("course_list"))
@@ -1045,9 +1073,8 @@ def main():
         tasks = []
         for course in course_task:
             logger.info(f"正在读取课程章节: {course['title']}")
-            point_list = chaoxing.get_course_point(
-                course["courseId"], course["clazzId"], course["cpi"]
-            )
+            point_list = net.retry(lambda c=course: chaoxing.get_course_point(c["courseId"], c["clazzId"], c["cpi"]),
+                                   f"读取课程章节 {course['title']}")
             for i, point in enumerate(point_list["points"]):
                 task = ChapterTask(point=point, index=i, course=course)
                 tasks.append(task)
@@ -1106,7 +1133,12 @@ def main():
             logger.info("刷课完成，开始增加章节学习次数...")
             common_config["target_count"] = target_count
             for course in course_task:
-                increase_learning_count_for_course(chaoxing, course, common_config)
+                try:
+                    increase_learning_count_for_course(chaoxing, course, common_config)
+                except Exception as e:  # one course's network trouble does not end the run
+                    if not net.is_network_error(e):
+                        raise
+                    logger.warning(f"课程 [{course['title']}] 增加章节学习次数时网络出错，已跳过: {type(e).__name__}")
             logger.info("所有课程章节学习次数增加完成")
             notification.send("chaoxing : 所有课程章节学习次数增加完成")
         
