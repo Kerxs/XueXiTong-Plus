@@ -166,3 +166,7 @@ myConfig/
 # Cloudflare wrangler local state (account details)
 .wrangler/
 node_modules/
+
+# written by the statistics code when run from the project folder
+/stats.json
+/telemetry_queue_*.json

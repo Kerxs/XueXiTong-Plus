@@ -28,7 +28,8 @@ class VersionTest(unittest.TestCase):
     def test_reports_carry_it(self):
         with mock.patch.dict(os.environ, {}, clear=False):
             os.environ.pop("XXTPLUS_VERSION", None)
-            report = telemetry._report("run", {"runs": 1})
+            with mock.patch.object(telemetry, "install_id", return_value="0" * 32):   # writes nothing
+                report = telemetry._report("run", {"runs": 1})
         self.assertRegex(report["app"], r"^\d+(\.\d+){1,3}$")
 
 
