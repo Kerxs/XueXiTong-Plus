@@ -176,3 +176,5 @@ promo/out/
 promo/shots/
 promo/.tools/
 promo/__pycache__/
+# Mixkit 免费素材：许可不允许单独再分发，不进仓库
+promo/assets/

@@ -85,8 +85,69 @@ def main() -> None:
         time.sleep(0.5)
 
 
+def work_questions() -> None:
+    blank = [dict(q, answer="", origin="") for q in QUESTIONS]
+    print("__CX_WORK_PREVIEW__" + json.dumps({"phase": "questions", "title": "3.2 章节检测", "cover_rate": 0,
+                                              "submit": True, "questions": blank}, ensure_ascii=False), flush=True)
+
+
+def paced() -> None:
+    """PROMO_PACED=1: the same story at screen-recording speed (record.py), about 40 s."""
+    s = float(os.environ.get("PROMO_PACE", "1"))
+    nap = lambda sec: time.sleep(sec * s)
+    log("INFO", "api.base:login:212", "登录成功：张**")
+    nap(0.5)
+    log("INFO", "main:main:1150", "开始学习课程: 大学物理（上）")
+    log("INFO", "main:main:1160", "3 门课程，18 个未完成章节已开放；视频一次播放一个")
+    nap(0.6)
+    log("INFO", "main:process_chapter:620", "当前章节: 2.4 高斯定理的应用")
+    done, total = "2.4 高斯定理的应用.mp4", 612
+    log("INFO", "api.base:study_video:880", f"开始任务: {done}, 总时长: {total}s, 已进行: 548s")
+    preview(done, "gauss")
+    for k in range(17):
+        bar(done, 548 + k * 4, total)
+        nap(0.25)
+    bar(done, total, total)
+    log("SUCCESS", "api.base:study_video:930", f"任务完成: {done}")
+    nap(0.7)
+    log("INFO", "main:process_chapter:620", "当前章节: 3.2 静电场中的导体")
+    log("INFO", "api.base:study_document:1302", "开始任务: 3.1 课件《静电场》.pdf")
+    nap(0.9)
+    log("SUCCESS", "api.base:study_document:1320", "任务完成: 3.1 课件《静电场》.pdf")
+    nap(0.4)
+    log("INFO", "api.base:study_work:1600", "开始任务: 3.2 章节检测，共 4 题")
+    work_questions()
+    nap(2.2)
+    work("filled")
+    log("INFO", "api.base:study_work:1680", "章节检测 3.2：4 题全部找到答案（题库 2 题，AI 2 题），正在提交")
+    nap(1.6)
+    print("__CX_WORK_PREVIEW__" + json.dumps({"phase": "submitted", "title": "3.2 章节检测"},
+                                             ensure_ascii=False), flush=True)
+    log("SUCCESS", "api.base:study_work:1700", "任务完成: 3.2 章节检测（成绩 100 分）")
+    nap(0.8)
+    name, total = "3.2 导体的静电平衡.mp4", 754
+    log("INFO", "api.base:study_video:880", f"开始任务: {name}, 总时长: {total}s, 已进行: 0s")
+    preview(name, "conductor")
+    pos, tick = 0.0, 0
+    while True:
+        tick += 1
+        offline = 14 <= tick < 30          # 网络断开的那一段：进度不动
+        if not offline:
+            pos = min(total, pos + 2.0)
+        bar(name, pos, total)
+        if tick == 8:
+            log("INFO", "api.base:video_progress_log:960", f"视频进度已同步：{name}")
+        if tick == 14:
+            log("WARNING", "api.net:wait_for_network:88", "网络连接中断，等待网络恢复后继续…")
+        if tick == 24:
+            log("WARNING", "api.net:wait_for_network:96", "仍在等待网络恢复（已等待约 2 分钟）")
+        if tick == 30:
+            log("INFO", "api.net:wait_for_network:104", "网络已恢复（中断约 162 秒），继续任务")
+        nap(0.5)
+
+
 if __name__ == "__main__":
     try:
-        main()
+        paced() if os.environ.get("PROMO_PACED") else main()
     except (KeyboardInterrupt, BrokenPipeError, OSError):
         sys.exit(0)

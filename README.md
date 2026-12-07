@@ -20,6 +20,7 @@
   <a href="https://github.com/Kerxs/XueXiTong-Plus/releases/latest"><b>下载</b></a> ·
   <a href="https://kerxs.github.io/XueXiTong-Plus/">网站</a> ·
   <a href="https://kerxs.github.io/XueXiTong-Plus/media/intro.mp4">介绍视频</a> ·
+  <a href="https://kerxs.github.io/XueXiTong-Plus/media/tutorial.mp4">视频教程</a> ·
   <a href="https://github.com/Kerxs/XueXiTong-Plus/releases">更新说明</a> ·
   <a href="PRIVACY.md">隐私说明</a>
 </p>
@@ -80,6 +81,8 @@
 截图和视频用模拟数据录制（假账号、示例课程），不对应任何真实账号或课程。
 
 ## 快速开始
+
+不想看文字，可以看 [视频教程](https://kerxs.github.io/XueXiTong-Plus/media/tutorial.mp4)（约 1 分钟）。
 
 1. **安装并打开**。第一次打开有四步引导：欢迎与声明 → 账号 → 答题来源 → 开始使用。免责声明需要照着完整输入一遍。
 2. **选课程**。在运行面板的“基本参数”里点“识别课程”勾选，或留空，开始运行后再选。

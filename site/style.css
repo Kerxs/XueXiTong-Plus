@@ -147,6 +147,11 @@ h1 { margin-top: 28px; max-width: 900px; font-size: clamp(32px, 4.4vw, 54px); li
 
 .video { margin-top: 48px; }
 .video video { display: block; width: 100%; aspect-ratio: 16 / 9; background: #000; border-radius: 14px; border: 1px solid var(--line); }
+.video .v-tall { display: none; }
+@media (max-width: 760px) {
+  .video .v-wide { display: none; }
+  .video .v-tall { display: block; aspect-ratio: 9 / 16; width: min(100%, 420px); margin: 0 auto; }
+}
 
 /* ---------- downloads: a file table ---------- */
 .files { margin-top: 48px; border-top: 1px solid var(--line); }
