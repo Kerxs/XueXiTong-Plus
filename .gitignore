@@ -118,7 +118,7 @@ venv.bak/
 .ropeproject
 
 # mkdocs documentation
-/site
+# /site 是网站源文件（GitHub Pages），不忽略
 
 # mypy
 .mypy_cache/
@@ -170,3 +170,9 @@ node_modules/
 # written by the statistics code when run from the project folder
 /stats.json
 /telemetry_queue_*.json
+
+# 介绍视频的生成物和工具（promo/）
+promo/out/
+promo/shots/
+promo/.tools/
+promo/__pycache__/
