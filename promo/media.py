@@ -78,11 +78,8 @@ def main() -> None:
     save_webp(run_light.crop((1150, 84, 2132, 1480)), "panel-light.webp", 1000)
     save_webp(auto_light, "settings-auto-light.webp", 1600)
     save_webp(auto_dark, "settings-auto-dark.webp", 1600)
-    for name in ("light-tasks", "light-quiz", "light-data", "dark-quiz"):
+    for name in ("light-tasks", "light-quiz", "light-data", "dark-quiz", "light-auto", "dark-auto"):
         save_webp(phone(name), f"phone-{name}.webp", 600)
-    # the log card from the video (network drops, waits, carries on)
-    import render
-    save_webp(render.frame(33.2).crop((270, 300, 1650, 880)), "log.webp", 1380)
     icon = Image.open(ROOT / "assets" / "learning_plus.png").convert("RGBA")
     icon.resize((256, 256), Image.LANCZOS).save(SITE / "icon.png", optimize=True)
     icon.resize((64, 64), Image.LANCZOS).save(SITE / "favicon.png", optimize=True)

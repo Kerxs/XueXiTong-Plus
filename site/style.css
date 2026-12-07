@@ -112,7 +112,29 @@ main section { padding: 110px 22px; }
 
 .shot img, img.shot { border-radius: var(--radius); box-shadow: var(--shadow); }
 .shot.wide { display: block; max-width: 1080px; }
-.shot.log { max-width: 900px; margin-left: auto; margin-right: auto; }
+.nw { white-space: nowrap; }
+
+/* the log card, as text (readable at any width) */
+.log {
+  max-width: 900px; margin: 56px auto 0; text-align: left; background: var(--card);
+  border-radius: var(--radius); box-shadow: var(--shadow); padding: 26px 30px 20px;
+}
+.log-head { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 12px; }
+.log-head strong { font-size: 20px; }
+.log-state { color: #1e9646; font-weight: 600; font-size: 14px; }
+.log ol { list-style: none; margin: 0; padding: 0; }
+.log li {
+  display: grid; grid-template-columns: 5.5em 6.5em 1fr; gap: 4px 12px; align-items: baseline;
+  padding: 8px 12px; border-radius: 10px; font-size: 15px;
+}
+.log time, .log b { font-family: "Cascadia Mono", Consolas, "SF Mono", monospace; font-size: 13px; font-weight: 400; color: var(--faint); }
+.log li.warn { background: rgba(214, 120, 0, 0.10); }
+.log li.warn b, .log li.warn span { color: #c26a00; }
+.log li.ok b, .log li.ok span { color: #1e9646; }
+@media (prefers-color-scheme: dark) {
+  .log li.warn b, .log li.warn span { color: #ffb340; }
+  .log li.ok b, .log li.ok span, .log-state { color: #30d158; }
+}
 
 .split {
   max-width: 1080px; margin: 0 auto; display: grid; grid-template-columns: 1fr 1fr; gap: 64px; align-items: center;
@@ -206,4 +228,13 @@ dialog .close {
   .phones .phone:first-child { left: 0; }
   .phones .phone.back { left: auto; right: 0; }
   .tile { padding: 32px 26px; }
+  br.wide-only { display: none; }
+  /* desktop screenshots are unreadable this small: these pictures switch to the phone app */
+  .shot.wide { max-width: 300px; margin-left: auto; margin-right: auto; }
+  .shot.wide img { border-radius: 36px; border: 10px solid #121214; }
+  .log { padding: 20px 14px 14px; margin-top: 40px; }
+  .log li { grid-template-columns: auto 1fr; padding: 8px 10px; font-size: 14px; }
+  .log li span { grid-column: 1 / -1; }
+  .phones { height: 480px; }
+  .phone { width: 200px; }
 }

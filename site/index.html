@@ -47,9 +47,10 @@
 
     <section class="feature reveal" id="features">
       <p class="eyebrow">自动完成</p>
-      <h2>视频、章节检测、课件、<br>直播、作业。</h2>
+      <h2><span class="nw">视频、</span><span class="nw">章节检测、</span><span class="nw">课件、</span><br class="wide-only"><span class="nw">直播、</span><span class="nw">作业。</span></h2>
       <p class="sub">选好课程，点“开始运行”。阅读、问卷、讨论这些需要你自己完成的内容，它会提醒你。</p>
       <picture class="shot wide">
+        <source srcset="media/phone-light-tasks.webp" media="(max-width: 820px)" width="600" height="1272">
         <source srcset="media/run-dark.webp" media="(prefers-color-scheme: dark)">
         <img src="media/run-light.webp" alt="运行面板：左边是课程、任务进度和日志，右边是正在看的视频和正在答的题" width="1800" height="1250" loading="lazy">
       </picture>
@@ -76,7 +77,17 @@
       <p class="eyebrow">稳定</p>
       <h2>不容易卡住。</h2>
       <p class="sub">断网就等网络恢复再继续；章节出错自动重试；任务进程意外退出，自动重新开始。可以随时暂停。</p>
-      <img class="shot log" src="media/log.webp" alt="运行日志：网络中断后等待，恢复后继续任务" width="1380" height="580" loading="lazy">
+      <div class="log" role="img" aria-label="运行日志：网络中断后等待，恢复后继续任务">
+        <div class="log-head"><strong>运行日志</strong><span class="log-state">● 正在运行</span></div>
+        <ol>
+          <li><time>09:41:02</time><b>INFO</b><span>视频进度已同步：3.2 导体的静电平衡.mp4</span></li>
+          <li><time>09:41:18</time><b>INFO</b><span>开始任务: 3.2 章节检测</span></li>
+          <li class="warn"><time>09:41:30</time><b>WARNING</b><span>网络连接中断，等待网络恢复后继续…</span></li>
+          <li class="warn"><time>09:43:05</time><b>WARNING</b><span>仍在等待网络恢复（已等待约 2 分钟）</span></li>
+          <li class="ok"><time>09:44:12</time><b>INFO</b><span>网络已恢复（中断约 162 秒），继续任务</span></li>
+          <li class="ok"><time>09:44:13</time><b>OK</b><span>任务完成: 3.2 章节检测</span></li>
+        </ol>
+      </div>
     </section>
 
     <section class="grid2 reveal">
@@ -115,6 +126,8 @@
       <h2>修复，自动送达。</h2>
       <p class="sub">学习通接口变化时，任务代码的修复会在下次开始运行时自动下载，不用重装。只运行开发者签名过的代码；出问题自动退回自带版本。设置里可以关闭。</p>
       <picture class="shot wide">
+        <source srcset="media/phone-dark-auto.webp" media="(max-width: 820px) and (prefers-color-scheme: dark)" width="600" height="1272">
+        <source srcset="media/phone-light-auto.webp" media="(max-width: 820px)" width="600" height="1272">
         <source srcset="media/settings-auto-dark.webp" media="(prefers-color-scheme: dark)">
         <img src="media/settings-auto-light.webp" alt="设置：自动完成，包括“自动更新任务代码”开关" width="1600" height="1111" loading="lazy">
       </picture>
