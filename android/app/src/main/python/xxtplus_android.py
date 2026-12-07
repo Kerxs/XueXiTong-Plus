@@ -85,6 +85,34 @@ def clear_logs() -> int:
     return removed
 
 
+SHARE_LOG_FILES = 3
+
+
+def export_logs(out_dir: str) -> str:
+    """The newest run logs (at most SHARE_LOG_FILES) in one zip, for the share sheet (设置 → 数据与隐私
+    → 分享日志). Account names are masked and secrets replaced in the logs already (api/logger.py).
+    Returns the zip's path, "" when there is no log."""
+    import zipfile
+
+    from core import account
+
+    files = sorted(account.log_files(_data_dir), key=lambda p: p.stat().st_mtime, reverse=True)[:SHARE_LOG_FILES]
+    if not files:
+        return ""
+    os.makedirs(out_dir, exist_ok=True)
+    for old in os.listdir(out_dir):          # only the latest export is kept
+        if old.endswith(".zip"):
+            try:
+                os.remove(os.path.join(out_dir, old))
+            except OSError:
+                pass
+    path = os.path.join(out_dir, time.strftime("xxtplus-logs-%Y%m%d-%H%M%S.zip"))
+    with zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED) as z:
+        for f in files:
+            z.write(f, f.name)
+    return path
+
+
 def clear_account_data(config_path: str) -> None:
     """Blank the account, password and cookies login in config.ini and delete cookies files."""
     from core import account
@@ -293,6 +321,8 @@ def test_ai(endpoint: str, key: str, model: str) -> str:
 
 def network_changed() -> None:
     """The phone's network came back or changed (TaskService): the open connections are dead."""
+    if "api.net" not in sys.modules:
+        return  # no run yet; importing it here would also pin the shipped copy before core/hotfix
     from api import net
 
     net.reset_connections()
@@ -348,6 +378,28 @@ class _ParsedStream(io.TextIOBase):
             pass  # the UI side must never break the task
 
 
+def _register_captcha_ocr() -> bool:
+    """Captchas are read by CaptchaOcr.kt (the desktop's ddddocr model on ONNX Runtime for Android):
+    ddddocr itself cannot be installed here. Not on a phone (tests): nothing is registered."""
+    try:
+        from com.chaquo.python import Python
+        from java import jclass
+
+        from api import captcha
+
+        # jclass, not "from io.github…": the package starts with "io", Python's own io module
+        CaptchaOcr = jclass("io.github.kerxs.xxtplus.CaptchaOcr")
+    except Exception:  # noqa: BLE001
+        return False
+    app = Python.getPlatform().getApplication()
+
+    def _read(png: bytes) -> str:
+        return str(CaptchaOcr.recognize(app, png) or "")
+
+    captcha.set_ocr_handler(_read)
+    return True
+
+
 def run(config_path: str, data_dir: str, pause_file: str, sink) -> int:
     """Run main.main() with the given config; blocks until the run ends. Returns an exit code."""
     from ui.output_parser import OutputParser
@@ -388,7 +440,11 @@ def run(config_path: str, data_dir: str, pause_file: str, sink) -> int:
     sys.argv = ["main.py", "-c", config_path]
     code = 0
     try:
-        import main
+        # 任务代码热更新（core/hotfix.py）：在导入任务代码之前选好用哪份
+        from core import hotfix
+
+        hotfix.activate(data_dir, config_path)
+        main = hotfix.import_task("main")
         from api import notification
 
         # 本机通知: messages the task sends (finished / error) become Android notifications.
@@ -396,7 +452,8 @@ def run(config_path: str, data_dir: str, pause_file: str, sink) -> int:
             sink.emit(json.dumps({"type": "notify", "text": message}, ensure_ascii=False))
 
         notification.set_local_handler(_notify)
-        main.main()
+        _register_captcha_ocr()
+        hotfix.run_main(main)
     except SystemExit as exc:
         code = exc.code if isinstance(exc.code, int) else (0 if exc.code is None else 1)
     except BaseException as exc:  # main() logs it already; keep a trace for unexpected ones

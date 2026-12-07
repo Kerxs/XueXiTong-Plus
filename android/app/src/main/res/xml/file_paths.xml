@@ -1,5 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Only the downloaded update APK is shared (with the system installer). -->
+<!-- Shared with other apps: the downloaded update APK (system installer) and the exported log zip
+     (share sheet, 设置 → 数据与隐私 → 分享日志). Nothing else. -->
 <paths>
     <cache-path name="update" path="update/" />
+    <cache-path name="share" path="share/" />
 </paths>

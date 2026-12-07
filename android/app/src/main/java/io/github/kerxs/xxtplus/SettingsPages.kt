@@ -2,6 +2,7 @@ package io.github.kerxs.xxtplus
 
 import android.content.Intent
 import android.net.Uri
+import androidx.core.content.FileProvider
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -112,7 +113,7 @@ fun SettingsScreen(snackbar: SnackbarHostState, reopenGuide: () -> Unit) {
             mapOf("system" to "跟随系统", "light" to "浅色", "dark" to "深色")[UiPrefs.theme].orEmpty() +
                 if (UiPrefs.motion) " · 动画开" else " · 动画关"
         },
-        Section("data", "数据与隐私", Icons.Filled.Security) { "清除日志、账号数据" },
+        Section("data", "数据与隐私", Icons.Filled.Security) { "分享 / 清除日志、账号数据" },
         Section("update", "检查更新", Icons.Filled.SystemUpdate) {
             "当前 ${Updater.currentVersion(ctx)}" + if (Updater.state == "available") " · 有新版本" else ""
         },
@@ -318,6 +319,7 @@ private fun DataPage(snackbar: SnackbarHostState) {
     LaunchedEffect(Unit) { refresh() }
 
     XCard(Modifier.fillMaxWidth(), title = "运行日志", subtitle = "当前占用 $logSize。日志可能包含课程和章节名称") {
+        XButton("分享日志", { confirm = "share" }, Modifier.fillMaxWidth(), Kind.Primary)
         XButton("清除日志", { confirm = "logs" }, Modifier.fillMaxWidth())
     }
     XCard(Modifier.fillMaxWidth(), title = "账号数据", subtitle = "清除保存的账号、密码和 cookies") {
@@ -379,6 +381,40 @@ private fun DataPage(snackbar: SnackbarHostState) {
                     XButton("关闭", { confirm = "" }, kind = Kind.Ghost)
                 }
             },
+        )
+    }
+
+    if (confirm == "share") {
+        AlertDialog(
+            onDismissRequest = { confirm = "" },
+            containerColor = c.surface, titleContentColor = c.text, textContentColor = c.text,
+            shape = RoundedCornerShape(Dimens.radiusLarge),
+            title = { Text("分享运行日志") },
+            text = {
+                Text("把最近 3 份运行日志打包成一个 zip，用系统分享发给开发者，方便排查问题。\n\n" +
+                    "日志里账号已打码、密码和 Key 已替换成 ***，但可能包含课程和章节名称。")
+            },
+            confirmButton = {
+                XButton("分享", {
+                    confirm = ""
+                    scope.launch {
+                        val zip = withContext(Dispatchers.IO) { runCatching { PythonBridge.exportLogs(ctx) }.getOrNull() }
+                        if (zip == null) { snackbar.showSnackbar("还没有运行日志"); return@launch }
+                        val uri = FileProvider.getUriForFile(ctx, "${ctx.packageName}.files", zip)
+                        val send = Intent(Intent.ACTION_SEND).apply {
+                            type = "application/zip"
+                            putExtra(Intent.EXTRA_STREAM, uri)
+                            putExtra(Intent.EXTRA_SUBJECT, "学习通 PLUS 运行日志")
+                            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                        }
+                        runCatching {
+                            ctx.startActivity(Intent.createChooser(send, "分享运行日志")
+                                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_GRANT_READ_URI_PERMISSION))
+                        }.onFailure { snackbar.showSnackbar("无法打开分享：${it.message}") }
+                    }
+                }, kind = Kind.Primary)
+            },
+            dismissButton = { XButton("取消", { confirm = "" }, kind = Kind.Ghost) },
         )
     }
 

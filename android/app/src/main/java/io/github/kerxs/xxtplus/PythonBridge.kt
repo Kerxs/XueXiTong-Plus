@@ -85,6 +85,10 @@ object PythonBridge {
 
     fun dataStats(ctx: Context): String = module(ctx).callAttr("data_stats").toString()
     fun clearLogs(ctx: Context): Int = module(ctx).callAttr("clear_logs").toInt()
+    /** 分享日志: the newest logs zipped into cache/share/ (file_paths.xml); null when there are none. */
+    fun exportLogs(ctx: Context): java.io.File? =
+        module(ctx).callAttr("export_logs", java.io.File(ctx.cacheDir, "share").absolutePath).toString()
+            .takeIf { it.isNotEmpty() }?.let { java.io.File(it) }
     fun clearAccountData(ctx: Context) { module(ctx).callAttr("clear_account_data", configFile(ctx).absolutePath) }
     fun resetConfig(ctx: Context) {
         module(ctx).callAttr("reset_config", configFile(ctx).absolutePath, templateFile(ctx).absolutePath)

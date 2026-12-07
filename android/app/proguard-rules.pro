@@ -9,3 +9,9 @@
 -dontwarn org.conscrypt.**
 -dontwarn org.bouncycastle.**
 -dontwarn org.openjsse.**
+
+# ONNX Runtime (captcha OCR, CaptchaOcr.kt): its native library looks up these Java classes and
+# their constructors by name (convertToTensorInfo …). Shrunk, the release APK crashed the moment
+# a captcha was read ("JNI DETECTED ERROR: java_class == null"), found by running CaptchaOcrTest
+# against the release build (-Pxxtplus.testRelease=true). Keep all of it.
+-keep class ai.onnxruntime.** { *; }

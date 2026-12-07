@@ -4,6 +4,9 @@ import unittest
 from unittest import mock
 
 from PySide6.QtCore import QCoreApplication, QSettings
+import os as _os, sys as _sys  # noqa: E401
+_sys.path.insert(0, _os.path.dirname(_os.path.abspath(__file__)))
+import qt_sandbox  # noqa: E402,F401 - QSettings in a temp folder of this process, not the registry
 
 
 class CloseActionTest(unittest.TestCase):

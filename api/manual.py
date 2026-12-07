@@ -65,6 +65,7 @@ KIND_LABELS = {
     "captcha": "视频需要验证（请到学习通打开播放一下）",
     "task-open": "课堂任务（进行中）",
     "workid-empty": "章节检测（没有读到题目）",
+    "workid-error": "章节检测（程序做不了，请手动完成）",
 }
 
 _lock = threading.Lock()

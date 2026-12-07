@@ -94,7 +94,10 @@ class DownloadTestCase(unittest.TestCase):
             w.failed.connect(lambda m: out.setdefault("failed", m))
             # a local file stands in for the download; the address rule has its own tests
             # (tests/test_v130_security.py)
-            with mock.patch.object(upd, "trusted_download", return_value=True):
+            # download into this test's folder, not the real %TEMP%\xxtplus-update (shared with the
+            # app and with other test runs)
+            with mock.patch.object(upd, "trusted_download", return_value=True), \
+                    mock.patch.object(upd.tempfile, "gettempdir", return_value=tmp):
                 w.run()  # synchronous
             if "done" in out:
                 data = Path(out["done"]).read_bytes()

@@ -250,6 +250,21 @@ class AlreadyGraded(PermissionError):
     """The 章节检测 / 作业 page is the marked (已批阅) view: nothing to answer, nothing to submit."""
 
 
+WORK_ERROR_REASONS = ("fetch", "answer", "submit", "result")
+
+
+def _work_error(job: dict, reason: str, detail: str = "") -> "StudyResult":
+    """A 章节检测 attempt failed: counted under ``workid.err_<reason>`` (fetch: no questions could be read,
+    answer: looking up answers broke, submit: 学习通 refused the form, result: still wrong after every
+    redo), and remembered on the job so the chapter scheduler can tell the same failure repeating
+    (main.JobProcessor stops retrying then). Only the reason goes to telemetry, never the detail."""
+    from api import telemetry
+
+    telemetry.count(f"workid.err_{reason if reason in WORK_ERROR_REASONS else 'other'}")
+    job["_work_err"] = f"{reason}:{str(detail)[:80]}"
+    return StudyResult.ERROR
+
+
 def is_graded_work_page(url: str, html: str) -> bool:
     """The read-only marked view of a submitted test (seen on a real account:
     ``work/selectWorkQuestionYiPiYue``, with 我的答案 boxes and right / wrong marks)."""
@@ -1587,7 +1602,7 @@ class Chaoxing:
                     _job["work_problem"] = kind
                     return StudyResult.NEEDS_USER
                 logger.error(f"获取章节检测题目失败, 达到最大重试次数: {e}")
-                return StudyResult.ERROR
+                return _work_error(_job, "fetch", type(e).__name__)
 
             _ORIGIN_HTML_CONTENT = final_resp.text  # 用于配合输出网页源码, 帮助修复#391错误
 
@@ -1611,7 +1626,16 @@ class Chaoxing:
 
             # 3. 搜题、填写答案（与作业共用 _fill_answers）
             total_questions = len(questions["questions"])
-            found_answers, total_questions = self._fill_answers(questions["questions"], _ORIGIN_HTML_CONTENT, query_delay)
+            try:
+                found_answers, total_questions = self._fill_answers(questions["questions"], _ORIGIN_HTML_CONTENT,
+                                                                    query_delay)
+            except Exception as e:
+                from api import net
+
+                if net.is_network_error(e):
+                    raise
+                logger.error(f"查找章节检测答案时出错: {type(e).__name__}: {e}")
+                return _work_error(_job, "answer", type(e).__name__)
             cover_rate = (found_answers / total_questions) * 100
             logger.info(f"章节检测题库覆盖率： {cover_rate:.0f}%")
             # 提交模式  现在与题库绑定,留空直接提交, 1保存但不提交
@@ -1661,8 +1685,12 @@ class Chaoxing:
             # 4. 提交
             res = self._post_work_form(_session, questions)
             if res.status_code == 200:
-                res_json = res.json()
-                if res_json["status"]:
+                try:
+                    res_json = res.json()
+                except ValueError:
+                    logger.error(f'提交答题后学习通返回的不是预期内容: {res.text[:200]}')
+                    return _work_error(_job, "submit", "not-json")
+                if res_json.get("status"):
                     logger.info(f'{"提交" if questions["pyFlag"] == "" else "保存"}答题成功 -> {res_json["msg"]}')
                     _emit_work_preview({"phase": "submitted" if questions["pyFlag"] == "" else "saved",
                                         "title": _job.get("name") or _job.get("jobid", ""),
@@ -1671,12 +1699,12 @@ class Chaoxing:
                     logger.error(f'{"提交" if questions["pyFlag"] == "" else "保存"}答题失败 -> {res_json["msg"]}')
                     _emit_work_preview({"phase": "failed", "title": _job.get("name") or _job.get("jobid", ""),
                                         "msg": res_json["msg"]})
-                    return StudyResult.ERROR
+                    return _work_error(_job, "submit", str(res_json.get("msg") or ""))
             else:
                 logger.error(f'{"提交" if questions["pyFlag"] == "" else "保存"}答题失败 -> {res.text}')
                 _emit_work_preview({"phase": "failed", "title": _job.get("name") or _job.get("jobid", ""),
                                     "msg": f"HTTP {res.status_code}"})
-                return StudyResult.ERROR
+                return _work_error(_job, "submit", f"HTTP {res.status_code}")
 
             # 5. 若只是保存未提交，无法判断成绩，保持原有行为
             if questions["pyFlag"] == "1":
@@ -1723,7 +1751,7 @@ class Chaoxing:
 
         # 达到最大重试次数仍未全对
         logger.error(f"章节检测重试 {max_retries + 1} 次仍未全部正确，请人工检查处理")
-        return StudyResult.ERROR
+        return _work_error(_job, "result", "not-all-correct")
 
     @staticmethod
     def _post_work_form(session, form: dict):

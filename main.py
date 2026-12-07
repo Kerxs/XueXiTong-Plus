@@ -20,6 +20,7 @@ from api.notification import Notification
 from api.live import Live
 from api.live_process import LiveProcessor
 from api.process import increase_learning_count_for_course
+from core import hotfix
 
 # The phone's Python prints ResourceWarning (unclosed connections) to the run log, in the middle
 # of the progress line. They are of no use to users: keep them out on both apps.
@@ -447,6 +448,49 @@ def live_confirmed(chaoxing, course, job, live, sleep=time.sleep) -> bool:
     return False
 
 
+SSL_LOGIN_HINT = ("无法建立到学习通的加密连接（SSL 错误）。常见原因是代理、VPN、抓包工具，"
+                  "或杀毒软件的“HTTPS 扫描 / 网页防护”拦截了连接，请关闭后再试；"
+                  "也请检查电脑的日期和时间是否正确。")
+
+
+def is_ssl_error(e: BaseException) -> bool:
+    """requests' SSLError, or an ssl.SSLError anywhere in the exception's cause chain."""
+    import ssl
+
+    import requests
+
+    seen = 0
+    while e is not None and seen < 10:
+        if isinstance(e, (ssl.SSLError, requests.exceptions.SSLError)):
+            return True
+        e = e.__cause__ or e.__context__
+        seen += 1
+    return False
+
+
+def login_at_start(chaoxing, use_cookies) -> None:
+    """Log in before the run, 3 tries. No network: wait for it. An SSL error (the network is there
+    but the encrypted connection is broken: proxy, packet capture, antivirus HTTPS scanning) is not
+    waited for, and ends as a LoginError with a hint instead of a crash (9 crash records)."""
+    state = None
+    for attempt in range(3):
+        try:
+            state = chaoxing.login(login_with_cookies=use_cookies)
+            break
+        except Exception as e:
+            if is_ssl_error(e):
+                if attempt == 2:
+                    raise LoginError(SSL_LOGIN_HINT) from e
+                logger.warning("连接学习通时加密连接出错，稍后重试: {}", type(e).__name__)
+                time.sleep(5)
+                continue
+            if attempt == 2 or not net.is_network_error(e):
+                raise
+            net.wait_for_network()
+    if not state["status"]:
+        raise LoginError(state["msg"])
+
+
 # 验证码过不去时：等多久再重新登录、每次运行最多重新开始几次（之后提醒用户手动处理这个视频）
 CAPTCHA_COOLDOWN = 30
 MAX_CAPTCHA_RESTARTS = 3
@@ -703,14 +747,16 @@ class JobProcessor:
         with self._captcha_lock:
             self._captcha_restarts += 1
             restarts = self._captcha_restarts
-        telemetry.count("captcha.restart")
         name = f"{task.course['title']} - {task.point['title']}"
         if restarts > MAX_CAPTCHA_RESTARTS:
+            # counted as a skip, not a restart (it used to be counted as a restart before this check)
+            telemetry.count("captcha.skipped")
             logger.warning(f"本次运行已因验证码重新开始 {MAX_CAPTCHA_RESTARTS} 次，跳过「{exc.job_name}」，请到学习通打开播放一下")
             manual.report(task.course, task.point, {"type": "other", "card_type": "captcha",
                                                      "jobid": exc.job_name, "name": exc.job_name}, urgent=True)
             self._done(task)
             return
+        telemetry.count("captcha.restart")
         logger.warning(f"遇到验证码且无法通过，{CAPTCHA_COOLDOWN} 秒后重新登录并重新开始本章: {name}"
                        f"（第 {restarts}/{MAX_CAPTCHA_RESTARTS} 次）")
         waited = 0
@@ -732,6 +778,32 @@ class JobProcessor:
         """The chapter is given up: what still failed in it counts as failed, once."""
         for kind in task.point.get("_failed_kinds") or ():
             telemetry.count(f"{kind}.fail")
+
+    def _same_work_failure(self, task: ChapterTask) -> bool:
+        """The last max_tries attempts all failed the same way, and only on 章节检测 with a known reason
+        (not an exception, not a network error: those raise and are retried without a try). Logging in
+        again and five more tries would fail the same way: 1.3.3 had one course do that on every
+        chapter (448 retries and 27 re-logins in two days)."""
+        attempts = task.point.get("_attempts") or []
+        if len(attempts) < self.max_tries:
+            return False
+        last = attempts[-self.max_tries:]
+        if any(a != last[0] for a in last):
+            return False
+        parts = [p.split("|", 2) for p in last[0]]
+        return all(len(p) == 3 and p[0] == "workid" and p[2] for p in parts)
+
+    def _leave_work_to_user(self, task: ChapterTask) -> None:
+        """Stop retrying a 章节检测 that keeps failing for the same reason: remind the user, go on."""
+        job = task.point.get("_failed_work") or {}
+        reason = str(job.get("_work_err") or "").split(":", 1)
+        detail = reason[1] if len(reason) > 1 and reason[1] else reason[0]
+        logger.warning("章节检测「{}」连续 {} 次因同样原因失败（{}），程序做不了，请到学习通手动完成；其他章节继续",
+                       job.get("name") or job.get("jobid") or task.point["title"], self.max_tries, detail)
+        telemetry.count("workid.stuck")
+        self._count_failed(task)
+        manual.report(task.course, task.point, {**job, "card_type": "workid-error"}, urgent=True)
+        self._done(task)
 
     def _give_up_or_relogin(self, task: ChapterTask) -> None:
         """task failed max_tries times: log in again and retry it, or stop the run."""
@@ -782,6 +854,7 @@ class JobProcessor:
                 logger.error("处理章节出错: {} - {}: {}: {}", task.course["title"], task.point["title"],
                              type(e).__name__, e)
                 task.last_error = f"{type(e).__name__}: {e}"
+                task.point.setdefault("_attempts", []).append((f"exception|{type(e).__name__}",))
                 task.result = ChapterResult.ERROR
 
             match task.result:
@@ -826,7 +899,10 @@ class JobProcessor:
                                    self.max_tries)
                     if task.tries >= self.max_tries:
                         logger.error("任务重试次数达到上限: {} - {}", task.course["title"], task.point["title"])
-                        self._give_up_or_relogin(task)
+                        if self._same_work_failure(task):
+                            self._leave_work_to_user(task)
+                        else:
+                            self._give_up_or_relogin(task)
                         continue
                     self.retry_queue.put(task)
 
@@ -908,6 +984,7 @@ def process_chapter(chaoxing: Chaoxing, course: dict[str, Any], point: dict[str,
         pass
 
     job_results: list[StudyResult] = []
+    failures: list[str] = []            # what failed in this attempt (JobProcessor._same_work_failure)
     if not PARALLEL_MEDIA:
         # videos wait for their turn: do this chapter's quizzes, documents … first, so a chapter
         # does not sit idle in the queue for the video with work it could already be doing
@@ -925,9 +1002,15 @@ def process_chapter(chaoxing: Chaoxing, course: dict[str, Any], point: dict[str,
             kinds = point.setdefault("_failed_kinds", [])
             if job.get("type") not in kinds:
                 kinds.append(job.get("type"))
+            failures.append(f"{job.get('type')}|{job.get('jobid')}|{job.get('_work_err', '')}")
+            if job.get("type") == "workid":
+                point["_failed_work"] = job
         else:
             telemetry.count(f"{job.get('type')}.ok")
 
+    if failures:
+        point.setdefault("_attempts", []).append(tuple(sorted(failures)))
+        return ChapterResult.ERROR
     for result in job_results:
         if result.is_failure():
             return ChapterResult.ERROR
@@ -1020,6 +1103,12 @@ def main():
         telemetry.configure(str_to_bool(common_config.get("telemetry", True)), os.getcwd())
         telemetry.flush()                      # reports a previous run could not send
         telemetry.gauge("cfg.jobs", int(common_config.get("jobs", 1) or 1))
+        # 任务代码热更新（core/hotfix.py，任务进程启动时已处理）：记一行用的是哪份代码
+        logger.info(hotfix.describe())
+        telemetry.gauge("cfg.hotfix_id", int(hotfix.status().get("id") or 0))
+        if hotfix.status().get("last_fallback"):
+            telemetry.count("app.hotfix_bad")
+            hotfix.fallback_reported()
         global AUTO_DOCUMENTS, AUTO_LIVE, PARALLEL_MEDIA
         PARALLEL_MEDIA = str_to_bool(common_config.get("parallel_media", False))
         telemetry.gauge("cfg.parallel_media", 1 if PARALLEL_MEDIA else 0)
@@ -1047,19 +1136,11 @@ def main():
         manual.set_notifier(notification)
 
         # 检查当前登录状态（启动时没有网络：等网络恢复后重试，而不是直接退出）
-        for attempt in range(3):
-            try:
-                _login_state = chaoxing.login(login_with_cookies=common_config.get("use_cookies", False))
-                break
-            except Exception as e:
-                if attempt == 2 or not net.is_network_error(e):
-                    raise
-                net.wait_for_network()
-        if not _login_state["status"]:
-            raise LoginError(_login_state["msg"])
+        login_at_start(chaoxing, common_config.get("use_cookies", False))
 
         # 获取所有的课程列表（断网 / 超时：等网络恢复再读，不让整次运行退出）
         all_course = net.retry(chaoxing.get_course_list, "读取课程列表")
+        hotfix.mark_healthy()          # a hot-updated task code that gets this far works
 
         # 过滤要学习的课程
         course_task = filter_courses(all_course, common_config.get("course_list"))
@@ -1155,7 +1236,11 @@ def main():
         sys.exit(EXIT_STOPPED)
     except LoginError as e:
         # Expected (wrong password, expired cookies): one clear line, no traceback.
-        logger.error(f"登录失败：{e}。请检查账号密码，或重新导入 cookies 后再试")
+        if str(e) == SSL_LOGIN_HINT:
+            telemetry.count("run.login_ssl")
+            logger.error(f"登录失败：{e}")
+        else:
+            logger.error(f"登录失败：{e}。请检查账号密码，或重新导入 cookies 后再试")
         try:
             notification.send(f"chaoxing : 登录失败：{e}")
         except Exception:

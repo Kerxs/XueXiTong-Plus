@@ -30,8 +30,31 @@ except ImportError:
     HAS_DDDDOCR = False
 
 
+_ocr_handler = None
+
+
+def set_ocr_handler(fn) -> None:
+    """Where ddddocr cannot be installed (Android: onnxruntime has no Python build there), the app
+    registers its own recognizer: ``fn(png_bytes) -> str`` runs the same ddddocr model natively
+    (android CaptchaOcr.kt). Used only when ddddocr is missing."""
+    global _ocr_handler
+    _ocr_handler = fn
+
+
+class _HandlerOcr:
+    """The ``classification`` interface of DdddOcr over a registered handler."""
+
+    def __init__(self, fn):
+        self._fn = fn
+
+    def classification(self, img: bytes) -> str:
+        return str(self._fn(bytes(img)) or "")
+
+
 def ocr_init() -> Optional[DdddOcr]:
     """Initialize and return a reusable OCR instance, if available."""
+    if not HAS_DDDDOCR and _ocr_handler is not None:
+        return _HandlerOcr(_ocr_handler)
     if not HAS_DDDDOCR:
         logger.warning(
             "未检测到 ddddocr 依赖，自动验证码识别将不可用。如遇403限制请在浏览器端手动完成验证。"

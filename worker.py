@@ -55,7 +55,10 @@ def list_courses(config_path: Path, data_dir: Path) -> int:
 
     data_dir.mkdir(parents=True, exist_ok=True)
     os.chdir(data_dir)
-    from core.courses import list_courses as read_courses  # shared with the Android app
+    from core import hotfix
+
+    hotfix.activate(str(data_dir), str(config_path), count=False)   # not a task run: no mark_healthy()
+    read_courses = hotfix.import_task("core.courses").list_courses   # shared with the Android app
 
     payload = read_courses(config_path)
     code = 0 if payload.get("ok") else int(payload.pop("code", 1))
@@ -130,6 +133,7 @@ def selftest() -> int:
     def task():
         import main  # noqa: F401
         from api import homework, images, live_process, telemetry  # noqa: F401
+        from core import courses, hotfix  # noqa: F401 - --list-courses / hot update (imported by name)
 
         return "ok"
 
@@ -156,9 +160,12 @@ def run_worker(argv: list[str]) -> int:
     os.chdir(data_dir)
     sys.argv = ["main.py", "-c", str(config_path)]
 
-    import main
+    # hot update of the task code (core/hotfix.py): before anything of main / api / core is imported
+    from core import hotfix
 
-    main.main()
+    hotfix.activate(str(data_dir), str(config_path))
+    main = hotfix.import_task("main")
+    hotfix.run_main(main)
     return 0
 
 

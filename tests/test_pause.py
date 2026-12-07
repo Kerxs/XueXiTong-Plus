@@ -74,17 +74,33 @@ class JobProcessorPauseTest(unittest.TestCase):
                 proc = main.JobProcessor(FakeChaoxing(), [task], {"jobs": 1, "speed": 1, "notopen_action": "retry",
                                                                  "retry_interval": 0.1})
                 proc.max_tries = 10 ** 6
-                threading.Thread(target=proc.run, daemon=True).start()
-                time.sleep(0.6)
-                self.assertGreater(len(reads), 1)       # retrying while running
-                flag.write_text("paused")
-                time.sleep(0.4)                         # let in-flight work reach a checkpoint
-                during = len(reads)
-                time.sleep(1.5)
-                self.assertLessEqual(len(reads) - during, 0, "chapters were read while paused")
-                flag.unlink()
-                time.sleep(0.6)
-                self.assertGreater(len(reads), during)  # resumes after 继续
+
+                def run():
+                    try:
+                        proc.run()
+                    except main.RunStopped:
+                        pass
+
+                runner = threading.Thread(target=run, daemon=True)
+                runner.start()
+                try:
+                    time.sleep(0.6)
+                    self.assertGreater(len(reads), 1)       # retrying while running
+                    flag.write_text("paused")
+                    time.sleep(0.4)                         # let in-flight work reach a checkpoint
+                    during = len(reads)
+                    time.sleep(1.5)
+                    self.assertLessEqual(len(reads) - during, 0, "chapters were read while paused")
+                    flag.unlink()
+                    time.sleep(0.6)
+                    self.assertGreater(len(reads), during)  # resumes after 继续
+                finally:
+                    # Stop it: left running, this processor kept calling main.process_chapter for
+                    # the rest of the test run, and later tests that patch it saw extra calls
+                    # (test_retry_relogin / test_v129 failed now and then).
+                    proc.stop_reason = "测试结束"
+                    runner.join(5)
+                self.assertFalse(runner.is_alive(), "the processor did not stop")
 
 if __name__ == "__main__":
     unittest.main()

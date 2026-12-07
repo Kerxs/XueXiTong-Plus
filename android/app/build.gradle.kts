@@ -10,6 +10,8 @@ plugins {
 val repoRoot: File = rootProject.projectDir.parentFile
 val sharedPython = layout.buildDirectory.dir("generated/sharedPython")
 val sharedAssets = layout.buildDirectory.dir("generated/sharedAssets")
+val ocrModel: File = repoRoot.resolve(".venv/Lib/site-packages/ddddocr/common_old.onnx")
+val testRelease = providers.gradleProperty("xxtplus.testRelease").orNull == "true"
 
 val syncSharedPython by tasks.registering(Sync::class) {
     from(repoRoot) {
@@ -22,7 +24,16 @@ val syncSharedPython by tasks.registering(Sync::class) {
 // APK into the app's files directory at start, see PythonBridge.kt.
 val syncSharedAssets by tasks.registering(Sync::class) {
     from(repoRoot) { include("resource/*.json", "config_template.ini") }
+    // Captcha OCR (CaptchaOcr.kt): the desktop's ddddocr model, taken from the build venv so the
+    // phone and the desktop always run the same file (13.6 MB, not kept in the repository). Its
+    // character table is assets/ocr/charset.json (android/tools/export_ocr_assets.py).
+    from(ocrModel) { into("ocr") }
     into(sharedAssets)
+    doFirst {
+        if (!ocrModel.isFile) {
+            throw GradleException("找不到验证码识别模型 $ocrModel：先在仓库根目录建好 .venv 并安装 requirements-desktop.txt（含 ddddocr）")
+        }
+    }
 }
 
 android {
@@ -33,9 +44,10 @@ android {
         applicationId = "io.github.kerxs.xxtplus"
         minSdk = 24
         targetSdk = 35
-        versionCode = 10304
-        versionName = "1.3.4"
+        versionCode = 10305
+        versionName = "1.3.5"
         ndk { abiFilters += listOf("arm64-v8a", "x86_64") }
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
     // Release key: never in the repository. Set xxtplus.storeFile / storePassword / keyAlias /
@@ -53,12 +65,18 @@ android {
         }
     }
 
+    // -Pxxtplus.testRelease=true: instrumented tests run against the R8-shrunk release build (and it
+    // keeps ONNX Runtime for x86_64, see below), to check nothing CaptchaOcr needs was shrunk away
+    if (testRelease) testBuildType = "release"
+
     buildTypes {
         release {
             // R8: the two dex files were 39 MB of unshrunk library code (proguard-rules.pro).
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+            testProguardFiles("test-proguard-rules.pro")
+            if (testRelease) proguardFiles("test-release-keep.pro")
             // Without the release key (e.g. on another machine) fall back to the debug key.
             signingConfig = signingConfigs.findByName("release") ?: signingConfigs.getByName("debug")
         }
@@ -88,8 +106,9 @@ chaquopy {
             // requirements-desktop.txt minus:
             //  - openai: needs pydantic-core / jiter, which have no Android builds; a small
             //    compatible client is in src/main/python/openai
-            //  - ddddocr: onnxruntime has no Android build; captcha OCR is unavailable
-            //    (api/captcha.py already handles the missing module)
+            //  - ddddocr: onnxruntime has no Python build for Android. Captchas are read by
+            //    CaptchaOcr.kt instead (ONNX Runtime for Android, the same model), registered
+            //    through api/captcha.set_ocr_handler
             install("requests")
             install("pyaes")
             install("beautifulsoup4")
@@ -111,6 +130,16 @@ chaquopy {
     }
 }
 
+// ONNX Runtime is the biggest native library in the APK (about 14-17 MB compressed per ABI). Phones
+// are arm64; x86_64 is only there for emulators, so the release APK leaves out ONNX Runtime for
+// x86_64 (captcha OCR is then unavailable there and CaptchaOcr returns ""). Debug builds keep it,
+// so CaptchaOcrTest runs on an x86_64 emulator.
+androidComponents {
+    onVariants(selector().withBuildType("release")) { variant ->
+        if (!testRelease) variant.packaging.jniLibs.excludes.add("lib/x86_64/libonnxruntime*.so")
+    }
+}
+
 tasks.named("preBuild") { dependsOn(syncSharedPython, syncSharedAssets) }
 tasks.matching { it.name.contains("Python", ignoreCase = false) && it.name.startsWith("merge") }
     .configureEach { dependsOn(syncSharedPython) }
@@ -127,4 +156,8 @@ dependencies {
     implementation("androidx.compose.material:material-icons-extended")
     implementation("androidx.compose.ui:ui-tooling-preview")
     debugImplementation("androidx.compose.ui:ui-tooling")
+    // captcha OCR (CaptchaOcr.kt): the same version as the desktop's onnxruntime
+    implementation("com.microsoft.onnxruntime:onnxruntime-android:1.32.0")
+    androidTestImplementation("androidx.test.ext:junit:1.2.1")
+    androidTestImplementation("androidx.test:runner:1.6.2")
 }

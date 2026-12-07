@@ -7,6 +7,9 @@ import unittest
 from pathlib import Path
 from types import SimpleNamespace
 from unittest import mock
+import os as _os, sys as _sys  # noqa: E401
+_sys.path.insert(0, _os.path.dirname(_os.path.abspath(__file__)))
+import qt_sandbox  # noqa: E402,F401 - QSettings in a temp folder of this process, not the registry
 
 from api.base import Chaoxing, StudyResult
 from ui.output_parser import ActivityEvent, ProgressEvent, VideoPreviewEvent, WorkPreviewEvent

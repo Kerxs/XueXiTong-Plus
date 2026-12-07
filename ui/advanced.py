@@ -113,6 +113,8 @@ GROUPS: list[dict] = [
                "关闭后只保存答案，到学习通检查后自己提交", show={"key": "common.auto_homework", "on": True}),
             _f("common", "watch_activities", "switch", "提醒随堂练习和课堂任务", "true",
                "发现正在进行的随堂练习或课堂任务时立即推送提醒（这两类需要你自己完成）"),
+            _f("common", "hot_update", "switch", "自动更新任务代码", "true",
+               "学习通接口变化时，不用重装就能拿到修复；只接受开发者签名的代码"),
         ],
     },
     {

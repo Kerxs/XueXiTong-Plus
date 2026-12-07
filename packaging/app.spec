@@ -13,6 +13,9 @@ import PySide6  # noqa: E402
 
 PYSIDE = Path(PySide6.__file__).resolve().parent
 ICON = str(ROOT / "assets" / "learning_plus.ico")
+TASK_MODULES = ["main", "ui.advanced", "ui.cloudmodels"] + sorted(
+    f"{folder}.{path.stem}" for folder in ("api", "core") for path in (ROOT / folder).glob("*.py")
+    if path.stem != "__init__")
 
 gui = Analysis(
     [str(ROOT / "gui.py")],
@@ -36,7 +39,9 @@ worker = Analysis(
     [str(ROOT / "worker.py")],
     pathex=[str(ROOT)],
     datas=[(str(ROOT / "resource" / "font_map_table.json"), "resource")],
-    hiddenimports=["api.captcha", "ddddocr"],
+    # The task code is imported through core/hotfix.import_task("main" / "core.courses"), a string
+    # PyInstaller cannot follow: list every task module (and the ui helpers core/ imports) here.
+    hiddenimports=["api.captcha", "ddddocr"] + TASK_MODULES,
     # cv2: replaced by packaging/stubs/cv2 below (ddddocr's text OCR never uses OpenCV).
     # openai: replaced by the slim client the phone app already uses (packaging below). The real SDK
     # pulls in pydantic + pydantic_core + jiter (about 10 MB) for one request type.
