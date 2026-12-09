@@ -19,7 +19,7 @@ fn run(dir: &Path, clear_account: bool, remove_all: bool) -> Result<(), String> 
     if !dir.join(ws::MARKER).exists() {
         return Err("这个目录不是由安装程序创建的，已取消卸载。".into());
     }
-    if !ws::running_app_processes().is_empty() {
+    if !ws::running_app_processes(dir).is_empty() {
         return Err("学习通 PLUS 仍在运行（包括正在运行的任务），请先关闭后再卸载。".into());
     }
     for link in [ws::desktop_shortcut(), ws::start_menu_shortcut()] {

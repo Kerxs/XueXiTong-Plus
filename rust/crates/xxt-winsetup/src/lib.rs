@@ -235,8 +235,12 @@ pub fn ensure_registered(dir: &Path, version: &str) -> bool {
     register(dir, version, folder_size(dir)).is_ok()
 }
 
-/// Names of 学习通PLUS processes that are running (other than this one).
-pub fn running_app_processes() -> Vec<String> {
+/// Names of 学习通PLUS processes started from `dir` that are running (other than this one).
+///
+/// Only processes from the install folder hold its files: another copy elsewhere (a second
+/// install, a portable zip) must not block installing or uninstalling this one. A process whose
+/// path cannot be read (another user's, elevated) is counted, to stay on the safe side.
+pub fn running_app_processes(dir: &Path) -> Vec<String> {
     let mut found = Vec::new();
     #[cfg(windows)]
     unsafe {
@@ -254,9 +258,8 @@ pub fn running_app_processes() -> Vec<String> {
             let len = e.szExeFile.iter().position(|&c| c == 0).unwrap_or(e.szExeFile.len());
             let name = String::from_utf16_lossy(&e.szExeFile[..len]);
             if e.th32ProcessID != me
-                && [APP_EXE, WORKER_EXE]
-                    .iter()
-                    .any(|n| n.eq_ignore_ascii_case(&name) || n.to_lowercase() == name.to_lowercase())
+                && [APP_EXE, WORKER_EXE].iter().any(|n| n.to_lowercase() == name.to_lowercase())
+                && process_path(e.th32ProcessID).is_none_or(|p| p.parent().is_some_and(|d| same_path(&d.to_string_lossy(), dir)))
             {
                 found.push(name);
             }
@@ -264,7 +267,27 @@ pub fn running_app_processes() -> Vec<String> {
         }
         CloseHandle(snap);
     }
+    #[cfg(not(windows))]
+    let _ = dir;
     found
+}
+
+#[cfg(windows)]
+fn process_path(pid: u32) -> Option<PathBuf> {
+    use std::os::windows::ffi::OsStringExt;
+    use windows_sys::Win32::Foundation::CloseHandle;
+    use windows_sys::Win32::System::Threading::{OpenProcess, QueryFullProcessImageNameW, PROCESS_QUERY_LIMITED_INFORMATION};
+    unsafe {
+        let h = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid);
+        if h.is_null() {
+            return None;
+        }
+        let mut buf = vec![0u16; 32768];
+        let mut len = buf.len() as u32;
+        let ok = QueryFullProcessImageNameW(h, 0, buf.as_mut_ptr(), &mut len) != 0;
+        CloseHandle(h);
+        ok.then(|| PathBuf::from(std::ffi::OsString::from_wide(&buf[..len as usize])))
+    }
 }
 
 /// Delete `dir` a moment after this process exits (it holds the running exe).
@@ -384,10 +407,10 @@ fn remove_with_retry(path: &Path, deadline: std::time::Instant) -> std::io::Resu
 
 /// Wait up to `patience` for the app's processes to end (an old version that started the installer
 /// from its in-app update is still closing). Returns the names still running.
-pub fn wait_for_app_exit(patience: std::time::Duration) -> Vec<String> {
+pub fn wait_for_app_exit(dir: &Path, patience: std::time::Duration) -> Vec<String> {
     let deadline = std::time::Instant::now() + patience;
     loop {
-        let running = running_app_processes();
+        let running = running_app_processes(dir);
         if running.is_empty() || std::time::Instant::now() >= deadline {
             return running;
         }
@@ -513,6 +536,41 @@ mod tests {
         assert_eq!(normalize_dir(r"D:\Apps"), format!(r"D:\Apps\{APP_NAME}"));
         assert_eq!(normalize_dir(r"D:\Apps\学习通PLUS"), r"D:\Apps\学习通PLUS");
         assert!(same_path(r"C:\A\b\", Path::new(r"c:\a\B")));
+    }
+
+    /// A copy running from another folder (the user's own install, a portable zip) does not
+    /// block installing into this one; one running from this folder does.
+    #[cfg(windows)]
+    #[test]
+    fn only_processes_from_the_install_folder_count() {
+        let d = tempfile::tempdir().unwrap();
+        let other = tempfile::tempdir().unwrap();
+        // any small console program, copied under the app's name
+        let src = system_exe("ping");
+        std::fs::copy(&src, d.path().join(APP_EXE)).unwrap();
+        std::fs::copy(&src, other.path().join(APP_EXE)).unwrap();
+        let run = |dir: &Path| {
+            Command::new(dir.join(APP_EXE))
+                .args(["-n", "30", "127.0.0.1"])
+                .stdout(std::process::Stdio::null())
+                .spawn()
+                .unwrap()
+        };
+        let mut elsewhere = run(other.path());
+        std::thread::sleep(std::time::Duration::from_millis(300));
+        assert!(
+            running_app_processes(d.path()).is_empty(),
+            "a copy in another folder does not count"
+        );
+        assert!(!running_app_processes(other.path()).is_empty());
+        let mut here = run(d.path());
+        std::thread::sleep(std::time::Duration::from_millis(300));
+        assert_eq!(running_app_processes(d.path()).len(), 1);
+        let _ = here.kill();
+        let _ = here.wait();
+        assert!(wait_for_app_exit(d.path(), std::time::Duration::from_secs(5)).is_empty());
+        let _ = elsewhere.kill();
+        let _ = elsewhere.wait();
     }
 
     #[test]

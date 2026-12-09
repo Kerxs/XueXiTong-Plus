@@ -46,11 +46,11 @@ struct Options {
 /// The install itself (InstallWorker._install). `progress(fraction, text)`; Ok(warning) or Err.
 fn install(payload: &Path, o: &Options, progress: &mut dyn FnMut(f32, &str)) -> Result<String, String> {
     progress(0.0, "检查运行中的程序");
+    let target = &o.target;
     // started by an old version's in-app update: give it time to close
-    if !ws::wait_for_app_exit(std::time::Duration::from_secs(20)).is_empty() {
+    if !ws::wait_for_app_exit(target, std::time::Duration::from_secs(20)).is_empty() {
         return Err("学习通 PLUS 正在运行，请先关闭程序（包括正在运行的任务）后重试。".into());
     }
-    let target = &o.target;
     std::fs::create_dir_all(target).map_err(|e| format!("无法创建安装目录：{e}"))?;
     // the previous version's files go first so nothing stale is left behind
     if target.join(ws::MARKER).exists() || target.join(ws::APP_EXE).exists() {
