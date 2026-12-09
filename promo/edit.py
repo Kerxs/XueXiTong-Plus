@@ -1,16 +1,17 @@
 """Edits the promo videos from the screen recordings (record.py) and the phone screenshots.
 
-  python edit.py demo            [draft|final|sheet|web]   16:9, ~62 s: what is new in 1.3.6, then the running panel
+  python edit.py demo            [draft|final|sheet|web]   16:9, ~55 s: the brand, then the running panel, one short line at a time
   python edit.py tutorial        [draft|final|sheet|web]   16:9, ~86 s: installer, the four guide steps, 识别课程, 开始运行
   python edit.py phone-tutorial  [draft|final|sheet|web]   9:16, ~71 s: the phone guide, 识别课程, 开始运行
-  python edit.py vertical        [draft|final|sheet|web]   9:16, ~25 s: 1.3.6 and the phone running, cut on the beat
+  python edit.py vertical        [draft|final|sheet|web]   9:16, ~21 s: the brand and the phone running, cut on the beat
 
 Recordings: shots/rec/<name>.mp4 + .json from record.py (desktop: demo, tutorial, setup) and
 phone_record.py (phone-demo, phone-tutorial); cuts and captions follow the marks the scripts wrote.
 web: a small copy and a poster in site/media (after final).
 
 Picture: the recorded window (or phone) on a quiet background, a camera that pushes in and pulls back,
-the recorded cursor, small two-line captions at the bottom left. No title cards with blur.
+the recorded cursor. The two intros: one short line at a time, large and centred, no version numbers,
+no comparisons with older versions. The tutorials: a step and one line of help at the bottom left.
 Sound: Mixkit free-licence music and sound effects (promo/assets, not in the repository),
 placed on what happens on screen (clicks, key presses, the quiz being submitted, …).
 
@@ -186,8 +187,19 @@ def shadow_for(w: int, h: int, radius: int) -> Image.Image:
     return m.filter(ImageFilter.GaussianBlur(14))
 
 
+def no_version(frame: np.ndarray) -> np.ndarray:
+    """The installer's sidebar says “版本 x · 安装程序” under the name: keep “安装程序” (its own pixels,
+    moved to the start of the line). The welcome page (which names the version too) is cut."""
+    out = frame.copy()
+    word = frame[203:228, 134:210].copy()
+    out[203:228, 36:215] = frame[203, 36]
+    out[203:228, 37:113] = word
+    return out
+
+
 class Stage:
     def __init__(self, rec: str, ow: int, oh: int) -> None:
+        self.rec = rec
         self.meta = recording(rec)
         self.sw, self.sh = self.meta["size"]
         self.reader = Reader(REC / f"{rec}.mp4", self.sw, self.sh)
@@ -204,6 +216,8 @@ class Stage:
         cx, cy, vw = cam
         idx = max(0, min(int(round(src_t * FPS)), len(self.meta["frames"]) - 1))
         frame = self.reader.get(idx)
+        if self.rec == "setup":
+            frame = no_version(frame)
         dark = self.darkness(frame)
         bg = lerp_color(LIGHT_BG, DARK_BG, dark)
         k = self.ow / vw
@@ -277,7 +291,7 @@ def caption(canvas, t, t0, t1, strong, soft="", dark=0.0, x=96, bottom=92, s1=44
         put(canvas, l2, x - 4, y + s1 * 1.32 - s2 * 0.35, a)
 
 
-def end_card(canvas, t, t0, dark=0.0, sub="Windows · Android · 开源免费"):
+def end_card(canvas, t, t0, dark=0.0, sub="持续迭代与改进", foot="免费下载 · kerxs.github.io/XueXiTong-Plus"):
     if t < t0:
         return
     W, H = canvas.size
@@ -285,22 +299,47 @@ def end_card(canvas, t, t0, dark=0.0, sub="Windows · Android · 开源免费"):
     ink = (245, 245, 247, 255) if dark > 0.5 else (22, 22, 26, 255)
     mute = (150, 150, 158, 255) if dark > 0.5 else (100, 100, 108, 255)
     sz = int(min(W, H) * 0.12)
-    ic = Image.open(ICON).convert("RGBA").resize((sz, sz), Image.LANCZOS)
-    m = Image.new("L", (sz, sz), 0)
-    ImageDraw.Draw(m).rounded_rectangle((0, 0, sz - 1, sz - 1), radius=int(sz * 0.22), fill=255)
-    ic.putalpha(Image.fromarray(np.minimum(np.array(ic.getchannel("A")), np.array(m))))
+    ic = rounded_icon(sz)
     s1 = int(sz * 0.46)
     title = text_layer("学习通 PLUS", s1, 650, ink)
-    line = text_layer(sub, int(s1 * 0.5), 420, mute)
-    url = text_layer("kerxs.github.io/XueXiTong-Plus", int(s1 * 0.42), 400, mute, mono=True)
+    line = text_layer(sub, int(s1 * 0.56), 500, ink)
+    url = text_layer(foot, int(s1 * 0.40), 400, mute)
     cy = H * 0.44
     a1 = out_cubic(u / 0.5)
     put(canvas, ic, (W - sz) / 2, cy - sz - 10 + (1 - a1) * 10, a1)
     a2 = out_cubic((u - 0.25) / 0.5)
     put(canvas, title, (W - title.width) / 2, cy + 18 + (1 - a2) * 10, a2)
-    a3 = out_cubic((u - 0.5) / 0.5)
-    put(canvas, line, (W - line.width) / 2, cy + 18 + s1 * 1.45, a3)
-    put(canvas, url, (W - url.width) / 2, cy + 18 + s1 * 2.15, a3)
+    a3 = out_cubic((u - 0.6) / 0.5)
+    put(canvas, line, (W - line.width) / 2, cy + 18 + s1 * 1.45 + (1 - a3) * 8, a3)
+    a4 = out_cubic((u - 0.95) / 0.5)
+    put(canvas, url, (W - url.width) / 2, cy + 18 + s1 * 2.3, a4)
+
+
+def hero_line(img, t, t0, t1, text, dark=0.0, size=60, y=None):
+    """The intros' captions: one short line, large and centred near the bottom, on a frosted pill
+    (the picture behind it blurred and lightened), so it reads over any part of the window."""
+    if not (t0 - 0.01 <= t <= t1 + 0.5):
+        return
+    a = min(out_cubic((t - t0) / 0.5), 1 - clamp((t - t1) / 0.4))
+    if a <= 0:
+        return
+    W, H = img.size
+    ink = (245, 245, 247, 255) if dark > 0.5 else (22, 22, 26, 255)
+    lay = text_layer(text, size, 650, ink)
+    rise = (1 - out_cubic((t - t0) / 0.6)) * size * 0.25
+    cy = (H - size * 2.1) if y is None else y
+    pw, ph = lay.width + size * 1.3, size * 1.75
+    x0, y0 = int((W - pw) / 2), int(cy - ph / 2 + rise)
+    box = (x0, y0, int(x0 + pw), int(y0 + ph))
+    glass = img.crop(box).convert("RGB").filter(ImageFilter.GaussianBlur(max(4, size // 3)))
+    tint = Image.new("RGB", glass.size, (20, 20, 24) if dark > 0.5 else (255, 255, 255))
+    glass = Image.blend(glass, tint, 0.62).convert("RGBA")
+    m = Image.new("L", glass.size, 0)
+    ImageDraw.Draw(m).rounded_rectangle((0, 0, glass.width - 1, glass.height - 1), radius=int(ph / 2),
+                                        fill=int(255 * a))
+    glass.putalpha(m)
+    img.alpha_composite(glass, (x0, y0))
+    put(img, lay, (W - lay.width) / 2, y0 + (ph - lay.height) / 2 - size * 0.08, a)
 
 
 # ---------- time maps ----------
@@ -345,13 +384,9 @@ def mk(rec: str, name: str, i: int = -1) -> float:
     return _marks(rec)[name][i]
 
 
-# ---------- 1.3.6: what is new (only measured facts) ----------
-SIZES = [  # (package, 1.3.5 MB, 1.3.6 MB): release files, MB = 2^20 bytes like the download page
-    ("Windows 安装程序", 73.0, 12.3),
-    ("Windows 免安装 zip", 85.5, 13.4),
-    ("Android APK", 47.9, 14.6),
-]
+# ---------- the intros' opening: the brand, then the slogan ----------
 BLUE = (41, 112, 255, 255)
+SLOGAN = "网课，交给它。"      # README's line
 
 
 def rounded_icon(sz: int) -> Image.Image:
@@ -362,66 +397,26 @@ def rounded_icon(sz: int) -> Image.Image:
     return ic
 
 
-def size_bars(img, u, x, y, w, k, row=150, label=40, dark=0.0):
-    """The three packages: the 1.3.5 bar shrinks to the 1.3.6 one, the number counts down."""
-    ink = (245, 245, 247, 255) if dark > 0.5 else (22, 22, 26, 255)
-    mute = (160, 160, 168, 255) if dark > 0.5 else (100, 100, 108, 255)
-    track = (60, 60, 66, 255) if dark > 0.5 else (214, 216, 222, 255)
-    top = max(s[1] for s in SIZES)
-    d = ImageDraw.Draw(img)
-    for i, (name, old, new) in enumerate(SIZES):
-        a = out_cubic((u - 0.15 * i) / 0.4)
-        if a <= 0:
-            continue
-        yy = y + i * row * k
-        put(img, text_layer(name, int(label * k), 520, ink), x - 4, yy - label * k * 0.35, a)
-        e = smooth((u - 0.6 - 0.15 * i) / 1.1)
-        val = old + (new - old) * e
-        bw = w * val / top
-        by = yy + label * 1.45 * k
-        bh = int(26 * k)
-        d.rounded_rectangle((x, by, x + w * old / top, by + bh), radius=bh // 2, fill=track[:3] + (int(255 * a),))
-        col = lerp_color((150, 150, 158), BLUE[:3], e)
-        d.rounded_rectangle((x, by, x + max(bh, bw), by + bh), radius=bh // 2, fill=col + (int(255 * a),))
-        num = text_layer(f"{val:.1f} MB", int(label * 0.9 * k), 650, ink)
-        put(img, num, x + max(bh, bw) + 18 * k, by + bh / 2 - label * 0.9 * k * 0.85, a)
-        if e > 0.98:
-            was = text_layer(f"1.3.5：{old:.1f} MB", int(label * 0.62 * k), 420, mute)
-            put(img, was, x + w * old / top - was.width + 4, yy - label * k * 0.2, clamp((e - 0.98) / 0.02))
-
-
 def opener(img, t, dark=0.0):
-    """16:9, OPEN seconds: 1.3.6 / Rust; sizes; the phone version."""
+    """OPEN seconds: the icon and the name come up in the middle, then the slogan alone."""
     W, H = img.size
-    k = W / 1920
+    k = W / 1920 if W > H else W / 1080
     ink = (245, 245, 247, 255) if dark > 0.5 else (22, 22, 26, 255)
-    mute = (150, 150, 158, 255) if dark > 0.5 else (100, 100, 108, 255)
-
-    def fade(t0, t1):
-        return min(out_cubic((t - t0) / 0.45), 1 - clamp((t - (t1 - 0.4)) / 0.4))
-
-    a = fade(0.2, 2.6)
+    a = min(out_cubic((t - 0.25) / 0.8), 1 - clamp((t - 2.2) / 0.45))
     if a > 0:
-        ic = rounded_icon(int(150 * k))
-        put(img, ic, 150 * k, H * 0.30 + (1 - a) * 12 * k, a)
-        put(img, text_layer("学习通 PLUS 1.3.6", int(84 * k), 700, ink), 146 * k, H * 0.30 + 180 * k, a)
-        a2 = fade(0.7, 2.6)
-        put(img, text_layer("整个应用用 Rust 重写", int(44 * k), 450, mute), 150 * k, H * 0.30 + 300 * k, a2)
-    a = fade(2.6, 6.4)
+        grow = 0.9 + 0.1 * out_expo((t - 0.25) / 1.4)
+        sz = int(180 * k * grow)
+        put(img, rounded_icon(sz), (W - sz) / 2, H * 0.42 - sz, a)
+        name = text_layer("学习通 PLUS", int(76 * k), 650, ink)
+        a2 = min(out_cubic((t - 0.6) / 0.7), a)
+        put(img, name, (W - name.width) / 2, H * 0.42 + 40 * k + (1 - a2) * 12 * k, a2)
+    a = min(out_cubic((t - 2.55) / 0.7), 1 - clamp((t - (OPEN - 0.55)) / 0.5))
     if a > 0:
-        put(img, text_layer("下载体积大幅缩小", int(64 * k), 700, ink), 146 * k, 170 * k, a)
-        put(img, text_layer("功能一样不少", int(36 * k), 450, mute), 150 * k, 270 * k, a)
-        layer = Image.new("RGBA", img.size, (0, 0, 0, 0))
-        size_bars(layer, t - 2.9, 150 * k, 430 * k, 1300 * k, k, row=165, label=38, dark=dark)
-        put(img, layer, 0, 0, a)
-    a = fade(6.4, OPEN + 0.4)
-    if a > 0:
-        put(img, text_layer("手机版正式发布", int(72 * k), 700, ink), 146 * k, H * 0.36, a)
-        put(img, text_layer("Windows 和 Android 用同一套任务核心", int(40 * k), 450, mute),
-            150 * k, H * 0.36 + 120 * k, fade(6.7, OPEN + 0.4))
+        line = text_layer(SLOGAN, int(104 * k), 700, ink)
+        put(img, line, (W - line.width) / 2, H / 2 - line.height / 2 - 10 * k + (1 - a) * 14 * k, a)
 
 
-OPEN = 8.6
+OPEN = 4.8
 
 
 def touch(img, meta, idx, ox, oy, k, dark=0.0):
@@ -517,7 +512,7 @@ def step_caption(img, t, t0, t1, step, title, sub, dark, k, x=96, bottom=92):
 
 
 # =====================================================================
-# 1. demo (16:9): 1.3.6, then the running panel
+# 1. demo (16:9): the brand, then the running panel
 # =====================================================================
 D = "demo"
 DEMO_SEG = [(1.6, 22.6, 1.0), (22.6, 27.2, 1.8), (27.2, mk(D, "end") - 0.2, 1.0)]
@@ -537,7 +532,8 @@ LOG = (520, 1080, 1180)
 SETTINGS = (1250, 330, 1900)
 DEMO_CAM = [
     (0.0, (1080, 690, 3000)), (OPEN, WIDE), (o(3.4), WIDE), (o(4.4), VIDEO),
-    (o(mk(D, "panel-work") - 0.3), VIDEO), (o(mk(D, "panel-work") + 0.5), QUIZ),
+    (o(9.9), VIDEO), (o(10.9), WIDE),      # the first lecture ends at about 10.3 s
+    (o(mk(D, "panel-work") - 0.3), WIDE), (o(mk(D, "panel-work") + 0.6), QUIZ),
     (o(mk(D, "panel-video") - 0.3), QUIZ), (o(mk(D, "panel-video") + 0.5), VIDEO),
     (o(27.4), VIDEO), (o(28.3), LOG),
     (o(mk(D, "nav-settings") - 0.9), LOG), (o(mk(D, "nav-settings") - 0.1), WIDE),
@@ -546,11 +542,12 @@ DEMO_CAM = [
     (DEMO_END - 1.6, WIDE), (DEMO_END, (1080, 690, 3400)),
 ]
 DEMO_CAPS = [
-    (o(2.0), o(mk(D, "panel-work") - 0.6), "点一下“开始运行”", "视频、课件、章节检测，按章节顺序完成"),
-    (o(mk(D, "panel-work") + 0.6), o(mk(D, "panel-video") - 0.5), "每道题填了什么", "答案来自题库还是 AI，都标在旁边"),
-    (o(mk(D, "panel-video") + 0.6), o(27.0), "一次只看一个视频", "同时播放多个，已看的进度可能被清掉"),
-    (o(28.6), o(mk(D, "nav-settings") - 1.0), "断网了，就等网络恢复", "恢复后接着看，不占重试次数"),
-    (o(mk(D, "look") + 1.2), o(mk(D, "nav-run") - 0.4), "浅色和深色", "跟随系统，也可以固定一种"),
+    (o(1.8), o(4.2), "点一下，就开始。"),
+    (o(4.7), o(9.9), "视频，看到最后一秒。"),
+    (o(mk(D, "panel-work") + 0.6), o(mk(D, "panel-video") - 0.5), "每道题，都看得见。"),
+    (o(28.6), o(mk(D, "nav-settings") - 1.0), "断网了，它会等。"),
+    (o(mk(D, "look") + 1.2), o(mk(D, "nav-run") - 0.4), "浅色，深色。"),
+    (DEMO_END - 2.6, DEMO_END - 0.3, "电脑上，手机上。"),
 ]
 
 
@@ -571,8 +568,8 @@ def demo_frame(t: float, stages: dict, ow: int) -> Image.Image:
         if fade_in < 1:
             opener(bg, t)
         img = Image.blend(bg, img, min(fade_in, fade_ui))
-    for t0, t1, a, b in DEMO_CAPS:
-        caption(img, t, t0, t1, a, b, dark, x=96 * k, bottom=92 * k, s1=int(44 * k), s2=int(30 * k))
+    for t0, t1, line in DEMO_CAPS:
+        hero_line(img, t, t0, t1, line, dark, size=int(56 * k))
     end_card(img, t, DEMO_END + 0.3, dark)
     return fade_black(img, t, DEMO_LEN)
 
@@ -582,7 +579,7 @@ def demo_audio():
     music = load_audio(ASSETS / "music" / "371.mp3")
     drop = find_rise(music, 24.0, 34.0)
     start = drop - o(mk(D, "panel-work") + 3.6)        # the quiz is filled in on the drop
-    sfx = [(0.25, "1491", 0.22), (3.0, "3005", 0.3), (6.5, "3005", 0.3)]
+    sfx = [(0.25, "1491", 0.22), (2.55, "3005", 0.3)]
     for e in meta["events"]:
         if e["kind"] == "click":
             sfx.append((o(e["f"] / FPS), "2568", 0.55))
@@ -596,7 +593,7 @@ def demo_audio():
 # =====================================================================
 T, SET = "tutorial", "setup"
 TUT_INTRO = 3.0
-SET_SEG = (1.0, mk(SET, "end") - 0.6)
+SET_SEG = (3.3, mk(SET, "end") - 0.6)     # from the licence page (the welcome page names the version)
 SET_LEN = SET_SEG[1] - SET_SEG[0]
 TUT_SEG = [(1.2, 66.0, 1.0)]
 TUT_MAP, TUT_REC_LEN = time_map(TUT_SEG)
@@ -617,7 +614,7 @@ SET_WIDE = (615, 420, 1500)
 CARD = (1080, 760, 2000)
 DETECT = (760, 480, 1500)
 DIALOG = (1080, 680, 1400)
-SET_CAM = [(0.0, (615, 420, 1700)), (ps(2.2), SET_WIDE), (ps(mk(SET, "agree") - 0.8), SET_WIDE),
+SET_CAM = [(0.0, (615, 420, 1700)), (TUT_INTRO + 0.9, SET_WIDE), (ps(mk(SET, "agree") - 0.8), SET_WIDE),
            (ps(mk(SET, "agree") - 0.1), (615, 600, 1050)), (ps(mk(SET, "agree") + 1.0), (615, 600, 1050)),
            (ps(mk(SET, "next-2") - 0.2), SET_WIDE)]
 TUT_CAM = [
@@ -638,8 +635,8 @@ TUT_CAM = [
 ]
 DETECT_LINE = "点识别课程，勾选要刷的课；不选就全部运行"
 SET_STEPS = [
-    (ps(1.3), ps(mk(SET, "next-2") - 0.2), "安装", "安装：一路“下一步”", "装在当前用户的文件夹里，不需要管理员权限"),
-    (ps(mk(SET, "next-2") + 0.2), ps(SET_SEG[1]) - 0.2, "升级", "已经装了 1.3.5？", "直接装新版，账号和设置都会保留"),
+    (TUT_INTRO + 0.1, ps(mk(SET, "next-2") - 0.2), "安装", "安装：一路“下一步”", "装在当前用户的文件夹里，不需要管理员权限"),
+    (ps(mk(SET, "next-2") + 0.2), ps(SET_SEG[1]) - 0.2, "安装", "安装选项", "可以创建桌面和开始菜单快捷方式"),
 ]
 TUT_STEPS = [
     (p(1.6), p(mk(T, "next-1") - 0.2), "1 / 4", "欢迎与声明", "先读一遍声明，再照着完整写一遍"),
@@ -679,7 +676,7 @@ def tut_frame(t: float, stages: dict, ow: int) -> Image.Image:
         img = Image.blend(Image.new("RGBA", img.size, LIGHT_BG + (255,)), img, fade)
     for t0, t1, step, title, sub in steps:
         step_caption(img, t, t0, t1, step, title, sub, dark, k)
-    end_card(img, t, TUT_END + 0.3, 0.0, sub="下载：GitHub Releases · 开源免费")
+    end_card(img, t, TUT_END + 0.3, 0.0)
     return fade_black(img, t, TUT_LEN, head=0.0)
 
 
@@ -772,7 +769,7 @@ def pt_frame(t: float, stages: dict, ow: int) -> Image.Image:
     for t0, t1, step, title, sub in PT_STEPS:
         top_caption(img, t, t0, t1, step, title, sub, k)
     if t >= PT_END:
-        end_card(img, t, PT_END + 0.2, 0.0, sub="下载：GitHub Releases · 开源免费")
+        end_card(img, t, PT_END + 0.2, 0.0)
     return fade_black(img, t, PT_LEN, head=0.0)
 
 
@@ -789,23 +786,22 @@ def pt_audio():
 
 
 # =====================================================================
-# 4. vertical (9:16): 1.3.6 and the phone running, cut on the bar
+# 4. vertical (9:16): the brand and the phone running, cut on the bar
 # =====================================================================
 PD = "phone-demo"
 V_BPM = 124.0
 V_BEAT = 60 / V_BPM
 V_BAR = 4 * V_BEAT
 V_MUSIC_START = 0.232 + 16 * V_BEAT      # a phrase start, 16 beats in
-V_SCENES = [   # (bars, kind, phone-demo time, line1, line2)
-    (2, "title", None, "学习通 PLUS 1.3.6", "整个应用用 Rust 重写"),
-    (2, "sizes", None, "更小了", "功能一样不少"),
-    (1, "clip", mk(PD, "tab-video") + 6.0, "手机版正式发布", "和电脑版同一套任务核心"),
-    (1, "clip", mk(PD, "tab-work") + 2.0, "章节检测", "题库或 AI 找答案"),
-    (1, "clip", mk(PD, "tab-work") + 6.0, "每道题", "答案从哪来都写着"),
-    (1, "clip", mk(PD, "tab-log") + 4.0, "断网", "等网络恢复再继续"),
-    (1, "clip", mk(PD, "dark") - 0.6, "深色", "跟随系统"),
-    (1, "desk", None, "Windows", "电脑版同样是 1.3.6"),
-    (2, "end", None, "", ""),
+V_SCENES = [   # (bars, kind, phone-demo time, line)
+    (2, "title", None, SLOGAN),
+    (1, "clip", mk(PD, "start") - 0.9, "点一下，就开始。"),
+    (1, "clip", mk(PD, "tab-video") + 1.2, "视频，看到最后一秒。"),
+    (2, "clip", mk(PD, "tab-work") + 3.0, "每道题，都看得见。"),
+    (1, "clip", mk(PD, "tab-log") + 4.0, "断网了，它会等。"),
+    (1, "clip", mk(PD, "dark") - 0.6, "浅色，深色。"),
+    (1, "desk", None, "电脑上，也一样。"),
+    (2, "end", None, ""),
 ]
 V_LEN = sum(s[0] for s in V_SCENES) * V_BAR
 
@@ -828,7 +824,7 @@ def vert_frame(t: float, stages: dict, ow: int) -> Image.Image:
     k = W / 1080
     phone = stages[PD]
     start = 0.0
-    for bars, kind, at, l1, l2 in V_SCENES:
+    for bars, kind, at, line in V_SCENES:
         dur = bars * V_BAR
         if t < start + dur or kind == "end":
             break
@@ -840,43 +836,42 @@ def vert_frame(t: float, stages: dict, ow: int) -> Image.Image:
     bg = DARK_BG if dark > 0.5 else (242, 242, 245)
     img = Image.new("RGBA", (W, H), bg + (255,))
     ink = (245, 245, 247, 255) if dark > 0.5 else (22, 22, 26, 255)
-    mute = (160, 160, 168, 255) if dark > 0.5 else (96, 96, 104, 255)
+
+    def headline(text, delay=0.0):
+        a = out_expo((u - delay) / 0.3)
+        lay = text_layer(text, int(84 * k), 700, ink)
+        put(img, lay, (W - lay.width) / 2, 230 * k + (1 - a) * 26 * k, a)
+
     if kind == "title":
-        a = out_expo(u / 0.35)
-        put(img, rounded_icon(int(150 * k)), 96 * k, H * 0.30 - 200 * k, out_expo((u - 0.1) / 0.35))
-        put(img, text_layer(l1, int(100 * k), 700, ink), 90 * k + (1 - a) * 40 * k, H * 0.30, a)
-        a2 = out_expo((u - V_BEAT * 2) / 0.35)
-        put(img, text_layer(l2, int(50 * k), 450, mute), 90 * k + (1 - a2) * 40 * k, H * 0.30 + 150 * k, a2)
-        rise = out_expo((u - V_BAR) / 0.5)
-        if rise > 0:
-            ph, _ = phone.body(mk(PD, "tab-video") + 4.0, int(640 * k), touches=False)
-            sh = soft_shadow(ph.size, int(ph.width * 0.09), blur=int(36 * k), alpha=0.22)
-            y = H - (H * 0.40) * rise
-            put(img, sh, (W - ph.width) / 2 - 72 * k, y - 72 * k, rise)
-            put(img, ph, (W - ph.width) / 2, y, rise)
-    elif kind == "sizes":
-        a = out_expo(u / 0.3)
-        put(img, text_layer(l1, int(96 * k), 700, ink), 90 * k + (1 - a) * 30 * k, 190 * k, a)
-        a2 = out_expo((u - V_BEAT) / 0.3)
-        put(img, text_layer(l2, int(46 * k), 450, mute), 90 * k + (1 - a2) * 30 * k, 322 * k, a2)
-        layer = Image.new("RGBA", img.size, (0, 0, 0, 0))
-        size_bars(layer, (u - V_BEAT) * 1.25, 96 * k, 640 * k, 620 * k, k, row=240, label=44)
-        img.alpha_composite(layer)
+        # bar 1: icon and name in the middle; bar 2: the slogan on top, the phone rises
+        a = min(out_expo(u / 0.4), 1 - clamp((u - V_BAR + 0.25) / 0.25))
+        if a > 0:
+            sz = int(200 * k * (0.92 + 0.08 * out_expo(u / 1.2)))
+            put(img, rounded_icon(sz), (W - sz) / 2, H * 0.42 - sz, a)
+            name = text_layer("学习通 PLUS", int(88 * k), 700, ink)
+            a2 = min(out_expo((u - V_BEAT) / 0.4), a)
+            put(img, name, (W - name.width) / 2, H * 0.42 + 46 * k + (1 - a2) * 20 * k, a2)
+        if u >= V_BAR:
+            headline(line, V_BAR)
+            rise = out_expo((u - V_BAR - V_BEAT) / 0.6)
+            if rise > 0:
+                ph, _ = phone.body(mk(PD, "tab-video") + 4.0, int(640 * k), touches=False)
+                sh = soft_shadow(ph.size, int(ph.width * 0.09), blur=int(36 * k), alpha=0.22)
+                y = H - (H * 0.62) * rise
+                put(img, sh, (W - ph.width) / 2 - 72 * k, y - 72 * k, rise)
+                put(img, ph, (W - ph.width) / 2, y, rise)
     elif kind == "end":
         end_card(img, t, start, 0.0)
     else:
         base = body if kind == "clip" else desk_still(int(1000 * k * (1.0 + 0.035 * u / (bars * V_BAR))))
         x = (W - base.width) / 2
-        y = H * 0.30 + ((H * 0.70 - base.height) / 2 * (0.25 if kind == "clip" else 0.6))
+        y = H * 0.25 + ((H * 0.75 - base.height) / 2 * (0.25 if kind == "clip" else 0.6))
         enter = out_expo(u / 0.32)
         y += (1 - enter) * 60 * k
         sh = soft_shadow(base.size, int(base.width * 0.09), blur=int(36 * k), alpha=0.22 if dark < 0.5 else 0.5)
         put(img, sh, x - 72 * k, y - 72 * k, enter)
         put(img, base, x, y, enter)
-        a = out_expo(u / 0.28)
-        put(img, text_layer(l1, int(96 * k), 700, ink), 90 * k + (1 - a) * 30 * k, 190 * k, a)
-        a2 = out_expo((u - V_BEAT) / 0.28)
-        put(img, text_layer(l2, int(46 * k), 450, mute), 90 * k + (1 - a2) * 30 * k, 322 * k, a2)
+        headline(line)
     if t > V_LEN - 0.5:
         img = Image.blend(img, Image.new("RGBA", img.size, (0, 0, 0, 255)), clamp((t - (V_LEN - 0.5)) / 0.5))
     return img
@@ -979,11 +974,11 @@ def write_wav(path: Path, x: np.ndarray) -> None:
 # ---------- rendering ----------
 SPECS = {   # recs: the recordings a frame needs (Stage for desktop windows, Phone for phone screens)
     "demo": dict(frame=demo_frame, audio=demo_audio, length=lambda: DEMO_LEN, recs=[D], aspect=(16, 9),
-                 web="intro.mp4", poster=("poster.jpg", lambda: 5.8)),
+                 web="intro.mp4", poster=("poster.jpg", lambda: o(mk(D, "panel-work") + 4.5))),
     "tutorial": dict(frame=tut_frame, audio=tut_audio, length=lambda: TUT_LEN, recs=[SET, T], aspect=(16, 9),
                      web="tutorial.mp4", poster=("poster-tutorial.jpg", lambda: p(mk(T, "courses") + 2.0))),
     "vertical": dict(frame=vert_frame, audio=vert_audio, length=lambda: V_LEN, recs=[PD], aspect=(9, 16),
-                     web="intro-phone.mp4", poster=("poster-phone.jpg", lambda: 4 * V_BAR + 1.2)),
+                     web="intro-phone.mp4", poster=("poster-phone.jpg", lambda: 2 * V_BAR - 0.3)),
     "phone-tutorial": dict(frame=pt_frame, audio=pt_audio, length=lambda: PT_LEN, recs=[PT], aspect=(9, 16),
                            web="tutorial-phone.mp4",
                            poster=("poster-tutorial-phone.jpg", lambda: pp(mk(PT, "courses") + 1.5))),

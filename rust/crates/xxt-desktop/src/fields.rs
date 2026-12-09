@@ -163,3 +163,173 @@ pub fn provider_picks(values: &Values) -> Vec<ProviderPick> {
         })
         .collect()
 }
+
+// ---------- keeping the rows on screen while the values change ----------
+//
+// The form rows live in one model that is updated in place. Replacing the whole model on every key
+// press (as before) recreated every row, so the text field being typed in lost focus after one
+// character (most visible in API Key: it also brings the model list in and out).
+
+/// One change to the rows on screen.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Op {
+    /// Update the row in place (the row and its text field stay).
+    Set(usize, usize),
+    /// Add the new row `.1` at `.0`.
+    Insert(usize, usize),
+    Remove(usize),
+}
+
+fn key(r: &SettingField) -> (String, String, String) {
+    let label = if r.id.is_empty() { r.label.to_string() } else { String::new() };
+    (r.id.to_string(), r.kind.to_string(), label)
+}
+
+fn same(a: &SettingField, b: &SettingField) -> bool {
+    use slint::Model;
+    let opts = |m: &ModelRc<Choice>| m.iter().map(|c| (c.value, c.label)).collect::<Vec<_>>();
+    a.id == b.id
+        && a.kind == b.kind
+        && a.label == b.label
+        && a.hint == b.hint
+        && a.value == b.value
+        && a.value_label == b.value_label
+        && a.minimum == b.minimum
+        && a.maximum == b.maximum
+        && a.step == b.step
+        && a.decimals == b.decimals
+        && a.suffix == b.suffix
+        && a.on == b.on
+        && a.number == b.number
+        && opts(&a.options) == opts(&b.options)
+}
+
+/// How to turn the rows `old` into `new` (indexes of `new` in the ops). `editing` is the field the
+/// user is typing in: its row is only updated in place. Another row whose value changed is replaced,
+/// so its control shows the new value (a text field the user typed in no longer follows `f.value`).
+pub fn sync_plan(old: &[SettingField], new: &[SettingField], editing: &str) -> Vec<Op> {
+    let mut cur: Vec<(String, String, String)> = old.iter().map(key).collect();
+    let mut rows: Vec<&SettingField> = old.iter().collect();
+    let mut ops = Vec::new();
+    let mut i = 0;
+    for (n, row) in new.iter().enumerate() {
+        let k = key(row);
+        let ahead: Vec<_> = new[n..].iter().map(key).collect();
+        while i < cur.len() && !ahead.contains(&cur[i]) {
+            ops.push(Op::Remove(i));
+            cur.remove(i);
+            rows.remove(i);
+        }
+        if i < cur.len() && cur[i] == k {
+            if !same(rows[i], row) {
+                if rows[i].value != row.value && row.id.as_str() != editing {
+                    ops.push(Op::Remove(i));
+                    ops.push(Op::Insert(i, n));
+                } else {
+                    ops.push(Op::Set(i, n));
+                }
+            }
+        } else {
+            ops.push(Op::Insert(i, n));
+            cur.insert(i, k);
+            rows.insert(i, row);
+        }
+        i += 1;
+    }
+    while cur.len() > i {
+        ops.push(Op::Remove(i));
+        cur.pop();
+    }
+    ops
+}
+
+/// Brings `model` to `new` with the fewest row changes (see `sync_plan`).
+pub fn sync(model: &VecModel<SettingField>, new: Vec<SettingField>, editing: &str) {
+    use slint::Model;
+    let old: Vec<SettingField> = model.iter().collect();
+    for op in sync_plan(&old, &new, editing) {
+        match op {
+            Op::Set(i, n) => model.set_row_data(i, new[n].clone()),
+            Op::Insert(i, n) => model.insert(i, new[n].clone()),
+            Op::Remove(i) => {
+                model.remove(i);
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use slint::Model;
+
+    fn row(id: &str, kind: &str, value: &str) -> SettingField {
+        SettingField {
+            id: id.into(),
+            kind: kind.into(),
+            value: value.into(),
+            ..Default::default()
+        }
+    }
+
+    fn ai(key: &str, models: bool) -> Vec<SettingField> {
+        let mut v = vec![
+            row("tiku.endpoint", "aiprovider", "https://api.deepseek.com"),
+            row("tiku.key", "secret", key),
+        ];
+        if models {
+            v.push(row("tiku.model", "modelpicker", ""));
+        }
+        v.push(row("tiku.test", "aitest", ""));
+        v
+    }
+
+    #[test]
+    fn typing_keeps_the_row_being_typed_in() {
+        let ops = sync_plan(&ai("s", false), &ai("sk", false), "tiku.key");
+        assert_eq!(ops, vec![Op::Set(1, 1)]);
+    }
+
+    #[test]
+    fn the_model_list_coming_and_going_leaves_the_key_row() {
+        let ops = sync_plan(&ai("sk", false), &ai("sk-1", true), "tiku.key");
+        assert_eq!(ops, vec![Op::Set(1, 1), Op::Insert(2, 2)]);
+        let ops = sync_plan(&ai("sk-1", true), &ai("sk-12", false), "tiku.key");
+        assert_eq!(ops, vec![Op::Set(1, 1), Op::Remove(2)]);
+    }
+
+    #[test]
+    fn a_value_changed_elsewhere_rebuilds_its_row() {
+        let old = vec![row("tiku.key", "secret", "sk"), row("tiku.model", "text", "typed")];
+        let new = vec![row("tiku.key", "secret", "sk"), row("tiku.model", "text", "deepseek-chat")];
+        assert_eq!(sync_plan(&old, &new, ""), vec![Op::Remove(1), Op::Insert(1, 1)]);
+    }
+
+    #[test]
+    fn nothing_changed_nothing_to_do() {
+        assert!(sync_plan(&ai("sk", true), &ai("sk", true), "").is_empty());
+    }
+
+    #[test]
+    fn sync_ends_with_the_new_rows() {
+        let cases = [
+            (ai("a", false), ai("ab", true), "tiku.key"),
+            (ai("ab", true), vec![row("x", "switch", "true")], ""),
+            (vec![], ai("a", true), ""),
+            (
+                vec![row("b", "text", "1"), row("a", "text", "1")],
+                vec![row("a", "text", "2"), row("b", "text", "1")],
+                "",
+            ),
+        ];
+        for (old, new, editing) in cases {
+            let model = VecModel::from(old);
+            sync(&model, new.clone(), editing);
+            let got: Vec<SettingField> = model.iter().collect();
+            assert_eq!(got.len(), new.len());
+            for (g, n) in got.iter().zip(&new) {
+                assert!(same(g, n), "{g:?} != {n:?}");
+            }
+        }
+    }
+}

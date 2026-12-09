@@ -236,7 +236,7 @@ class PromoScript {
         snap("auto")
         device.pressBack()
         pause(1.0)
-        tap(text("数据与隐私"))
+        tapAt(scrollTo(text("数据与隐私")))
         pause(1.5)
         snap("data")
     }

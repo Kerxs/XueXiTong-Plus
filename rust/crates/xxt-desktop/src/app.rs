@@ -232,6 +232,10 @@ pub struct App {
     courses: Rc<VecModel<CourseItem>>,
     known_courses: Vec<Value>,
     detect_gen: u64,
+    // settings form rows (settings page, guide): updated in place, see fields::sync
+    field_rows: Rc<VecModel<SettingField>>,
+    guide_rows: Rc<VecModel<SettingField>>,
+    editing: String,
     prompt_timer: Timer,
     manual_timer: Timer,
     toast_timer: Timer,
@@ -261,12 +265,16 @@ impl App {
         let tasks = Rc::new(VecModel::<TaskItem>::default());
         let manual = Rc::new(VecModel::<ManualItem>::default());
         let courses = Rc::new(VecModel::<CourseItem>::default());
+        let field_rows = Rc::new(VecModel::<SettingField>::default());
+        let guide_rows = Rc::new(VecModel::<SettingField>::default());
         {
             let c = w.global::<Ctl>();
             c.set_logs(ModelRc::from(logs.clone()));
             c.set_tasks(ModelRc::from(tasks.clone()));
             c.set_manual_items(ModelRc::from(manual.clone()));
             c.set_courses(ModelRc::from(courses.clone()));
+            c.set_fields(ModelRc::from(field_rows.clone()));
+            c.set_guide_fields(ModelRc::from(guide_rows.clone()));
             c.set_menu(ModelRc::new(VecModel::from(fields::menu())));
             c.set_version(ss(APP_VERSION));
             c.set_disclaimer(ss(DISCLAIMER));
@@ -313,6 +321,9 @@ impl App {
             courses,
             known_courses: known.into_iter().filter(|c| c.get("courseId").is_some()).collect(),
             detect_gen: 0,
+            field_rows,
+            guide_rows,
+            editing: String::new(),
             prompt_timer: Timer::default(),
             manual_timer: Timer::default(),
             toast_timer: Timer::default(),
@@ -546,7 +557,7 @@ impl App {
         } else {
             vec![]
         };
-        c.set_fields(ModelRc::new(VecModel::from(rows)));
+        fields::sync(&self.field_rows, rows, &self.editing);
         c.set_provider_picks(ModelRc::new(VecModel::from(fields::provider_picks(&self.values))));
         let endpoint = self.values.get("tiku.endpoint").cloned().unwrap_or_default();
         let custom = self.values.get("tiku.custom_providers").cloned().unwrap_or_default();
@@ -2090,7 +2101,7 @@ impl App {
             "start" if !c.get_guide_new_only() => fields::rows(&["auto"], &self.values, false),
             _ => vec![],
         };
-        c.set_guide_fields(ModelRc::new(VecModel::from(rows)));
+        fields::sync(&self.guide_rows, rows, &self.editing);
         let (can, problem) = match step {
             "welcome" if c.get_need_disclaimer() => (c.get_agreed(), String::new()),
             "advanced" => {
@@ -2286,8 +2297,12 @@ fn connect() {
         });
 
         on!(on_pick_section, |id: SharedString| move |a: &mut App| a.pick_section(&id));
-        on!(on_field_changed, |id: SharedString, v: SharedString| move |a: &mut App| a
-            .set_value(&id, &v));
+        on!(on_field_changed, |id: SharedString, v: SharedString| move |a: &mut App| {
+            // the row being typed in stays (fields::sync): it keeps the focus
+            a.editing = id.to_string();
+            a.set_value(&id, &v);
+            a.editing.clear();
+        });
         on!(on_toggle_more, || |a: &mut App| {
             let open = !a.ctl().get_more_open();
             a.ctl().set_more_open(open);
