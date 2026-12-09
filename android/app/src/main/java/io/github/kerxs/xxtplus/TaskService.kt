@@ -18,7 +18,7 @@ import org.json.JSONObject
 import java.util.ArrayDeque
 
 /**
- * Foreground service in the :worker process that runs the shared Python task code.
+ * Foreground service in the :worker process that runs the shared task core (libxxtplus.so).
  *
  * Keeps the task alive with the screen off: a foreground notification (暂停/继续, 停止) and a
  * partial wake lock held only while running. Events go to the UI process as package-private
@@ -195,7 +195,7 @@ class TaskService : Service() {
         }
         if (worker != null) return true
         saveRun()
-        PythonBridge.pauseFile(this).delete()
+        TaskBridge.pauseFile(this).delete()
         paused = false
         startedAt = System.currentTimeMillis()
         activeMs = 0L
@@ -227,13 +227,12 @@ class TaskService : Service() {
         alive = true
         worker = Thread({
             val code = try {
-                PythonBridge.module(this).callAttr(
-                    "run",
-                    PythonBridge.configFile(this).absolutePath,
-                    PythonBridge.dataDir(this).absolutePath,
-                    PythonBridge.pauseFile(this).absolutePath,
+                TaskBridge.ready(this).run(
+                    TaskBridge.configFile(this).absolutePath,
+                    TaskBridge.dataDir(this).absolutePath,
+                    TaskBridge.pauseFile(this).absolutePath,
                     sink,
-                ).toInt()
+                )
             } catch (t: Throwable) {
                 sink.emit(JSONObject().put("type", "log").put("level", "ERROR")
                     .put("message", "运行组件出错：${t.message}").put("time", "").toString())
@@ -244,7 +243,7 @@ class TaskService : Service() {
         return true
     }
 
-    /** Called from Python (any thread) with one parsed output event as JSON. */
+    /** Called from the native run (any thread) with one parsed output event as JSON. */
     inner class Sink {
         fun emit(json: String) {
             main.post { onEvent(json) }
@@ -317,13 +316,13 @@ class TaskService : Service() {
         if (worker == null) return
         waitingInput = false
         lastEventAt = System.currentTimeMillis()
-        PythonBridge.module(this).callAttr("answer", text)
+        TaskBridge.ready(this).answer(text)
         getSystemService(NotificationManager::class.java).cancel(NOTIFY_ALERT)
     }
 
     private fun setPaused(value: Boolean) {
         if (worker == null) return
-        val flag = PythonBridge.pauseFile(this)
+        val flag = TaskBridge.pauseFile(this)
         if (value == paused) return
         if (value) flag.writeText("paused") else flag.delete()
         if (value) activeMs = activeNow() else { resumedAt = System.currentTimeMillis(); lastEventAt = resumedAt }
@@ -335,7 +334,7 @@ class TaskService : Service() {
     }
 
     private fun finish(stopped: Boolean, code: Int) {
-        PythonBridge.pauseFile(this).delete()
+        TaskBridge.pauseFile(this).delete()
         runFile(this).delete()     // ended on purpose: nothing to restart
         Watchdog.cancel(this)
         main.removeCallbacks(hangCheck)
@@ -351,7 +350,8 @@ class TaskService : Service() {
         }
         stopForeground(STOP_FOREGROUND_REMOVE)
         stopSelf()
-        // Python threads cannot be interrupted; end the process like the desktop app ends its worker.
+        // The run is asked to stop, then the process ends like the desktop app ends its worker.
+        if (was && stopped) runCatching { NativeBridge.stop() }
         if (was) main.postDelayed({ Process.killProcess(Process.myPid()) }, 500)
     }
 
@@ -447,7 +447,7 @@ class TaskService : Service() {
     /** The open connections are dead after an outage or a change of network: the task drops them
      *  (api/net.reset_connections) instead of finding each one out by a timeout. */
     private fun dropConnections() {
-        Thread({ runCatching { PythonBridge.module(this).callAttr("network_changed") } }, "xxtplus-net")
+        Thread({ runCatching { TaskBridge.ready(this).networkChanged() } }, "xxtplus-net")
             .apply { isDaemon = true; start() }
     }
 

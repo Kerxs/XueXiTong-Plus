@@ -1,0 +1,105 @@
+// Colors, radii and motion of ui/qml/Theme.qml (the phone's Theme.kt uses the same values).
+
+export global Theme {
+    in-out property <bool> dark: false;
+    // 界面动画 off: every transition is instant
+    in-out property <bool> motion: true;
+    // false while the window is hidden or minimized: endless animations stop
+    in-out property <bool> on-screen: true;
+
+    out property <color> bg: dark ? #1c1c1f : #f3f4f8;
+    out property <color> pane: dark ? #202024 : #eceef4;
+    out property <color> surface: dark ? #2a2a2f : #ffffff;
+    out property <color> surface-alt: dark ? #323238 : #f6f7fa;
+    out property <color> sunken: dark ? #18181b : #eef0f5;
+    out property <color> border: dark ? #3a3a41 : #e3e5ec;
+    out property <color> border-strong: dark ? #4a4a52 : #d0d4de;
+
+    out property <color> text: dark ? #f2f3f5 : #1b1d24;
+    out property <color> muted: dark ? #a2a6b2 : #616778;
+    out property <color> faint: dark ? #757a87 : #8c91a0;
+
+    out property <color> accent: dark ? #6aa8ff : #2563eb;
+    out property <color> accent-hover: dark ? #82b6ff : #1d55d6;
+    out property <color> accent-pressed: dark ? #5a96ec : #1847b5;
+    out property <color> accent-text: dark ? #0b1530 : #ffffff;
+    out property <color> accent-soft: dark ? #22324d : #e6eeff;
+    out property <color> success: dark ? #5fd39b : #13865a;
+    out property <color> success-soft: dark ? #1e3a2d : #e2f5eb;
+    out property <color> warning: dark ? #f2c45f : #a86200;
+    out property <color> warning-soft: dark ? #3d331b : #fff2db;
+    out property <color> danger: dark ? #ff8a8a : #c8323f;
+    out property <color> danger-soft: dark ? #45242a : #fde8ea;
+
+    out property <length> radius: 8px;
+    out property <length> radius-large: 12px;
+    out property <length> gap: 12px;
+    out property <length> pad: 16px;
+
+    out property <duration> fast: motion ? 140ms : 0ms;
+    out property <duration> normal: motion ? 240ms : 0ms;
+    out property <duration> slow: motion ? 380ms : 0ms;
+    out property <bool> loop-motion: motion && on-screen;
+
+    out property <string> ui-font: "Microsoft YaHei UI";
+    out property <string> icon-font: "Segoe Fluent Icons";
+    out property <string> mono-font: "Cascadia Mono";
+
+    public pure function level-color(level: string) -> color {
+        if (level == "ERROR" || level == "CRITICAL") { return danger; }
+        if (level == "WARNING") { return warning; }
+        if (level == "SUCCESS") { return success; }
+        return muted;
+    }
+}
+
+// Segoe Fluent Icons / MDL2 glyphs used across the app
+export global Icons {
+    out property <string> play: "\u{E768}";
+    out property <string> pause: "\u{E769}";
+    out property <string> stop: "\u{E71A}";
+    out property <string> settings: "\u{E713}";
+    out property <string> home: "\u{E80F}";
+    out property <string> book: "\u{E82D}";
+    out property <string> chapter: "\u{E8A5}";
+    out property <string> check: "\u{E73E}";
+    out property <string> clock: "\u{E916}";
+    out property <string> refresh: "\u{E72C}";
+    out property <string> search: "\u{E721}";
+    out property <string> warning: "\u{E7BA}";
+    out property <string> info: "\u{E946}";
+    out property <string> close: "\u{E8BB}";
+    out property <string> minimize: "\u{E921}";
+    out property <string> maximize: "\u{E922}";
+    out property <string> restore: "\u{E923}";
+    out property <string> folder: "\u{E8B7}";
+    out property <string> edit: "\u{E70F}";
+    out property <string> delete: "\u{E74D}";
+    out property <string> up: "\u{E70E}";
+    out property <string> down: "\u{E70D}";
+    out property <string> right: "\u{E76C}";
+    out property <string> left: "\u{E76B}";
+    out property <string> add: "\u{E710}";
+    out property <string> eye: "\u{E7B3}";
+    out property <string> eye-off: "\u{ED1A}";
+    out property <string> link: "\u{E71B}";
+    out property <string> people: "\u{E716}";
+    out property <string> list: "\u{EA37}";
+    out property <string> log: "\u{E9F9}";
+    out property <string> video: "\u{E714}";
+    out property <string> quiz: "\u{E9D5}";
+    out property <string> robot: "\u{E99A}";
+    out property <string> bell: "\u{EA8F}";
+    out property <string> shield: "\u{EA18}";
+    out property <string> palette: "\u{E790}";
+    out property <string> download: "\u{E896}";
+    out property <string> star: "\u{E734}";
+    out property <string> grid: "\u{F0E2}";
+    out property <string> single: "\u{E8A9}";
+    out property <string> hide: "\u{ED1A}";
+    out property <string> chevron-down: "\u{E70D}";
+    out property <string> chevron-right: "\u{E76C}";
+    out property <string> sparkle: "\u{E945}";
+    out property <string> plug: "\u{E83E}";
+    out property <string> repeat: "\u{E8EE}";
+}

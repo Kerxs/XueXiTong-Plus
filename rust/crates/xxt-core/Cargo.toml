@@ -1,0 +1,52 @@
+[package]
+name = "xxt-core"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[features]
+default = ["ocr"]
+# the captcha model interpreter (crates/xxt-onnx, no dependencies of its own)
+ocr = ["dep:xxt-onnx"]
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+regex.workspace = true
+once_cell.workspace = true
+parking_lot.workspace = true
+rand.workspace = true
+chrono.workspace = true
+base64.workspace = true
+md-5.workspace = true
+sha2.workspace = true
+hmac.workspace = true
+aes.workspace = true
+cbc.workspace = true
+ctr.workspace = true
+ed25519-dalek.workspace = true
+hex.workspace = true
+scraper.workspace = true
+ureq.workspace = true
+rustls.workspace = true
+webpki-roots.workspace = true
+url.workspace = true
+unicode-normalization.workspace = true
+ttf-parser.workspace = true
+png.workspace = true
+xxt-onnx = { path = "../xxt-onnx", optional = true }
+thiserror.workspace = true
+
+# the captcha model is shipped xz-compressed on the desktop and in the APK (ocr::read_model)
+[target.'cfg(any(windows, target_os = "android"))'.dependencies]
+liblzma = { version = "0.4", features = ["static"] }
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.60", features = ["Win32_Security_Cryptography", "Win32_Foundation", "Win32_System_Memory", "Win32_System_Power", "Win32_System_ProcessStatus", "Win32_System_Threading"] }
+
+[dev-dependencies]
+tempfile = "3"
+
+[lints]
+workspace = true

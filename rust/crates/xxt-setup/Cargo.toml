@@ -1,0 +1,36 @@
+[package]
+name = "xxt-setup"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+description = "学习通PLUS setup program (installer/setup.py + Setup.qml) and the release packer"
+
+[[bin]]
+name = "xxt-setup"
+path = "src/main.rs"
+
+[[bin]]
+name = "xxt-setup-stub"
+path = "src/stub.rs"
+
+[[bin]]
+name = "xxt-pack"
+path = "src/pack.rs"
+
+[dependencies]
+xxt-winsetup.workspace = true
+liblzma = { version = "0.4", features = ["static"] }
+png.workspace = true
+zip = { version = "9", default-features = false, features = ["deflate", "deflate-zopfli"] }
+slint = { version = "1.14", default-features = false, features = ["std", "compat-1-2", "backend-winit", "unstable-winit-030", "renderer-femtovg", "renderer-software", "accessibility"] }
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.60", features = ["Win32_Foundation", "Win32_UI_Shell", "Win32_UI_Shell_Common", "Win32_UI_WindowsAndMessaging", "Win32_Graphics_Dwm", "Win32_System_Com"] }
+
+[build-dependencies]
+slint-build = "1.14"
+winresource = "0.1"
+
+[lints]
+workspace = true

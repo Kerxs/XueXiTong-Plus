@@ -1,0 +1,230 @@
+// Main window (Main.qml): frameless, self-drawn title bar with navigation, resize edges, the
+// two pages, dialogs on top and a toast.
+
+import { Theme, Icons } from "theme.slint";
+import { Glyph, Label, Muted } from "widgets.slint";
+import { Ctl, TaskItem, LogLine, CourseItem, ManualItem, QuestionItem, VideoItem, MenuEntry, SettingField, ProviderPick, BackupItem, CloudProvider } from "ctl.slint";
+import { DashboardPage } from "dashboard.slint";
+import { UninstallWindow } from "uninstall.slint";
+import { SettingsPage } from "settings.slint";
+import { Onboarding } from "onboarding.slint";
+import { CourseDialog, PromptDialog, ManualDialog, CloseDialog, UpdateDialog, ConfirmDialog, FeedbackDialog, ProviderPicker, BackupEditor } from "dialogs.slint";
+
+export { UninstallWindow }
+export { Theme, Icons, Ctl, TaskItem, LogLine, CourseItem, ManualItem, QuestionItem, VideoItem, MenuEntry, SettingField, ProviderPick, BackupItem, CloudProvider }
+
+component NavTab inherits Rectangle {
+    in property <string> text;
+    in property <string> glyph;
+    in property <bool> current;
+    in property <bool> alert;
+    callback clicked();
+    height: 32px;
+    width: row.preferred-width + 24px;
+    border-radius: 16px;
+    background: current ? Theme.accent-soft : ta.has-hover ? Theme.surface-alt : transparent;
+    animate background { duration: Theme.fast; }
+    row := HorizontalLayout {
+        padding-left: 12px;
+        padding-right: 12px;
+        spacing: 6px;
+        alignment: center;
+        Glyph {
+            text: glyph;
+            font-size: 12px;
+            color: current ? Theme.accent : Theme.muted;
+        }
+        Label {
+            text: root.text;
+            color: current ? Theme.accent : Theme.text;
+            font-weight: current ? 600 : 400;
+        }
+    }
+    if alert: Rectangle {
+        x: parent.width - 10px;
+        y: 4px;
+        width: 7px;
+        height: 7px;
+        border-radius: 3.5px;
+        background: Theme.danger;
+    }
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+}
+
+component CaptionButton inherits Rectangle {
+    in property <string> glyph;
+    in property <bool> danger;
+    callback clicked();
+    width: 46px;
+    background: ta.pressed ? (danger ? #c42b1c : Theme.border) : ta.has-hover ? (danger ? #e81123 : Theme.surface-alt) : transparent;
+    Glyph {
+        text: glyph;
+        font-size: 10px;
+        color: danger && ta.has-hover ? #ffffff : Theme.text;
+    }
+    ta := TouchArea {
+        clicked => { root.clicked(); }
+    }
+}
+
+component Edge inherits TouchArea {
+    in property <string> side;
+    mouse-cursor: side == "n" || side == "s" ? MouseCursor.ns-resize
+        : side == "e" || side == "w" ? MouseCursor.ew-resize
+        : side == "ne" || side == "sw" ? MouseCursor.nesw-resize : MouseCursor.nwse-resize;
+    pointer-event(e) => {
+        if (e.kind == PointerEventKind.down && e.button == PointerEventButton.left) {
+            Ctl.resize-window(side);
+        }
+    }
+}
+
+export component AppWindow inherits Window {
+    title: "学习通 PLUS";
+    icon: @image-url("assets/icon32.png");
+    no-frame: true;
+    min-width: 960px;
+    min-height: 640px;
+    preferred-width: 1280px;
+    preferred-height: 820px;
+    background: Theme.bg;
+    default-font-family: Theme.ui-font;
+
+    property <bool> overlay: Ctl.courses-open || Ctl.prompt-open || Ctl.manual-open || Ctl.close-open
+        || Ctl.update-open || Ctl.confirm-open || Ctl.feedback-open || Ctl.picker-open || Ctl.backup-open || Ctl.guide-open;
+
+    VerticalLayout {
+        // title bar
+        Rectangle {
+            height: 48px;
+            background: Theme.pane;
+            TouchArea {
+                pointer-event(e) => {
+                    if (e.kind == PointerEventKind.down && e.button == PointerEventButton.left) {
+                        Ctl.drag-window();
+                    }
+                }
+                double-clicked => { Ctl.toggle-maximize(); }
+            }
+            HorizontalLayout {
+                padding-left: 14px;
+                spacing: 10px;
+                Image {
+                    source: @image-url("assets/icon256.png");
+                    width: 24px;
+                    height: 24px;
+                    y: 12px;
+                }
+                Label {
+                    text: "学习通 PLUS";
+                    font-size: 14px;
+                    font-weight: 700;
+                }
+                Rectangle { width: 12px; }
+                if !Ctl.guide-open: HorizontalLayout {
+                    spacing: 4px;
+                    padding-top: 8px;
+                    padding-bottom: 8px;
+                    NavTab {
+                        text: "运行";
+                        glyph: Icons.home;
+                        current: Ctl.page == "run";
+                        clicked => { Ctl.page = "run"; }
+                    }
+                    NavTab {
+                        text: "设置";
+                        glyph: Icons.settings;
+                        current: Ctl.page == "settings";
+                        alert: Ctl.settings-alert;
+                        clicked => { Ctl.page = "settings"; }
+                    }
+                }
+                Rectangle { horizontal-stretch: 1; }
+                CaptionButton {
+                    glyph: Icons.minimize;
+                    clicked => { Ctl.minimize(); }
+                }
+                CaptionButton {
+                    glyph: Ctl.maximized ? Icons.restore : Icons.maximize;
+                    clicked => { Ctl.toggle-maximize(); }
+                }
+                CaptionButton {
+                    glyph: Icons.close;
+                    danger: true;
+                    clicked => { Ctl.close-window(); }
+                }
+            }
+            Rectangle {
+                y: parent.height - 1px;
+                height: 1px;
+                background: Theme.border;
+            }
+        }
+        Rectangle {
+            vertical-stretch: 1;
+            DashboardPage {
+                x: 16px;
+                y: 12px;
+                width: parent.width - 32px;
+                height: parent.height - 28px;
+                visible: Ctl.page == "run";
+                overlay-open: root.overlay || Ctl.page != "run";
+                settings-requested => {
+                    Ctl.page = "settings";
+                    Ctl.pick-section("account");
+                }
+                stop-requested => { Ctl.stop(); }
+            }
+            SettingsPage {
+                x: 16px;
+                y: 12px;
+                width: parent.width - 32px;
+                height: parent.height - 28px;
+                visible: Ctl.page == "settings";
+                guide-requested => { Ctl.restart-guide(); }
+                update-requested => { Ctl.show-update(); }
+            }
+            if Ctl.guide-open: Onboarding { }
+        }
+    }
+
+    if Ctl.courses-open: CourseDialog { }
+    if Ctl.prompt-open: PromptDialog { }
+    if Ctl.manual-open: ManualDialog { }
+    if Ctl.close-open: CloseDialog { }
+    if Ctl.update-open: UpdateDialog { }
+    if Ctl.feedback-open: FeedbackDialog { }
+    if Ctl.backup-open: BackupEditor { }
+    if Ctl.picker-open: ProviderPicker { }
+    if Ctl.confirm-open: ConfirmDialog { }
+
+    // toast
+    if Ctl.toast != "": Rectangle {
+        y: root.height - 64px;
+        x: (root.width - self.width) / 2;
+        height: 36px;
+        width: tl.preferred-width + 32px;
+        border-radius: 18px;
+        background: Theme.dark ? #e8e9ee : #26282f;
+        drop-shadow-blur: 12px;
+        drop-shadow-color: #00000030;
+        tl := Label {
+            text: Ctl.toast;
+            color: Theme.dark ? #1b1d24 : #ffffff;
+            horizontal-alignment: center;
+        }
+    }
+
+    // resize edges (hidden while maximized)
+    if !Ctl.maximized: Edge { side: "n"; x: 8px; y: 0; width: root.width - 16px; height: 4px; }
+    if !Ctl.maximized: Edge { side: "s"; x: 8px; y: root.height - 4px; width: root.width - 16px; height: 4px; }
+    if !Ctl.maximized: Edge { side: "w"; x: 0; y: 8px; width: 4px; height: root.height - 16px; }
+    if !Ctl.maximized: Edge { side: "e"; x: root.width - 4px; y: 8px; width: 4px; height: root.height - 16px; }
+    if !Ctl.maximized: Edge { side: "nw"; x: 0; y: 0; width: 8px; height: 8px; }
+    if !Ctl.maximized: Edge { side: "ne"; x: root.width - 8px; y: 0; width: 8px; height: 8px; }
+    if !Ctl.maximized: Edge { side: "sw"; x: 0; y: root.height - 8px; width: 8px; height: 8px; }
+    if !Ctl.maximized: Edge { side: "se"; x: root.width - 8px; y: root.height - 8px; width: 8px; height: 8px; }
+}

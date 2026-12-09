@@ -1,98 +1,63 @@
-﻿$ErrorActionPreference = "Stop"
+$ErrorActionPreference = "Stop"
+
+# 1.3.6: the whole app is Rust (rust\ cargo workspace). Builds three files in dist\ with the same
+# names as before: the setup program, the portable zip, and the release folder they are made from.
+# Needs: Rust (stable, x86_64-pc-windows-msvc) and the Visual Studio build tools.
 
 $projectRoot = Split-Path -Parent $MyInvocation.MyCommand.Path
+$rustRoot = Join-Path $projectRoot "rust"
 $buildRoot = Join-Path $projectRoot ".build"
-$pythonRoot = Join-Path $buildRoot "python-3.13"
-$pythonArchive = Join-Path $buildRoot "python-3.13.17-embed-amd64.zip"
-$pipWheel = Join-Path $buildRoot "pip-wheel.whl"
-$pipArchive = Join-Path $buildRoot "pip-wheel.zip"
-$pythonExe = Join-Path $pythonRoot "python.exe"
-$pythonUrl = "https://www.python.org/ftp/python/3.13.17/python-3.13.17-embed-amd64.zip"
-
-New-Item -ItemType Directory -Path $buildRoot -Force | Out-Null
-
-if (-not (Test-Path -LiteralPath $pythonExe)) {
-    if (-not (Test-Path -LiteralPath $pythonArchive)) {
-        Invoke-WebRequest -Uri $pythonUrl -OutFile $pythonArchive
-    }
-    New-Item -ItemType Directory -Path $pythonRoot -Force | Out-Null
-    Expand-Archive -LiteralPath $pythonArchive -DestinationPath $pythonRoot -Force
-    @("python313.zip", ".", "Lib\site-packages", "import site") |
-        Set-Content -LiteralPath (Join-Path $pythonRoot "python313._pth") -Encoding Ascii
-    New-Item -ItemType Directory -Path (Join-Path $pythonRoot "Lib\site-packages") -Force | Out-Null
-    $pipMetadata = Invoke-RestMethod -Uri "https://pypi.org/pypi/pip/json"
-    $pipPackage = $pipMetadata.urls | Where-Object { $_.filename -match '^pip-.*-py3-none-any\.whl$' } | Select-Object -First 1
-    if (-not $pipPackage) { throw "Could not find the pip wheel for bootstrapping." }
-    Invoke-WebRequest -Uri $pipPackage.url -OutFile $pipWheel
-    Copy-Item -LiteralPath $pipWheel -Destination $pipArchive -Force
-    Expand-Archive -LiteralPath $pipArchive -DestinationPath (Join-Path $pythonRoot "Lib\site-packages") -Force
-}
-
-& $pythonExe -m pip install --upgrade pip
-if ($LASTEXITCODE -ne 0) { throw "pip upgrade failed." }
-& $pythonExe -m pip install setuptools wheel
-if ($LASTEXITCODE -ne 0) { throw "Build tooling installation failed." }
-& $pythonExe -m pip install --no-build-isolation --cache-dir (Join-Path $buildRoot "pip-cache") `
-    -r (Join-Path $projectRoot "requirements-desktop.txt") -r (Join-Path $projectRoot "requirements-build.txt")
-if ($LASTEXITCODE -ne 0) { throw "Dependency installation failed." }
-& $pythonExe (Join-Path $projectRoot "assets\render_icon.py")
-if ($LASTEXITCODE -ne 0) { throw "Application icon generation failed." }
-
 $distRoot = Join-Path $projectRoot "dist"
-$workRoot = Join-Path $buildRoot "pyinstaller"
-New-Item -ItemType Directory -Path $distRoot -Force | Out-Null
-foreach ($old in @("Chaoxing", "Chaoxing-Windows", "学习通PLUS", "chaoxing-worker.exe", "Chaoxing-Windows.zip", "学习通PLUS-Windows.zip", "学习通PLUS-Setup-*.exe", "XueXiTong-Plus-*")) {
+New-Item -ItemType Directory -Path $buildRoot, $distRoot -Force | Out-Null
+
+$versionMatch = Select-String -LiteralPath (Join-Path $rustRoot "Cargo.toml") -Pattern '^version = "([^"]+)"' | Select-Object -First 1
+if (-not $versionMatch) { throw "No version in rust\Cargo.toml." }
+$appVersion = $versionMatch.Matches[0].Groups[1].Value
+
+# Panic locations name source files: shorten the paths of this machine (they held the user name and
+# the project folder) to "cargo/…" and "xxtplus/…". Smaller exe, nothing personal in the release.
+$cargoHome = if ($env:CARGO_HOME) { $env:CARGO_HOME } else { Join-Path $env:USERPROFILE ".cargo" }
+$env:RUSTFLAGS = "--remap-path-prefix=$cargoHome=cargo --remap-path-prefix=$rustRoot=xxtplus"
+& cargo build --release --manifest-path (Join-Path $rustRoot "Cargo.toml") -p xxt-desktop -p xxt-setup -p xxt-uninstall
+if ($LASTEXITCODE -ne 0) { throw "cargo build failed." }
+$release = Join-Path $rustRoot "target\release"
+
+# Old outputs (also the Python build's) so nothing stale is shipped.
+foreach ($old in @("Chaoxing", "Chaoxing-Windows", "chaoxing-worker.exe", "Chaoxing-Windows.zip", "学习通PLUS-Windows.zip", "学习通PLUS-Setup-*.exe", "XueXiTong-Plus-Setup-*.exe", "XueXiTong-Plus-Windows-*.zip")) {
     Remove-Item -Path (Join-Path $distRoot $old) -Recurse -Force -ErrorAction SilentlyContinue  # -Path: entries may be wildcards
 }
-Remove-Item -LiteralPath $workRoot -Recurse -Force -ErrorAction SilentlyContinue
 
-# GUI and worker are built together (packaging\app.spec) into one folder that shares a
-# single _internal directory; packaging\prune.py drops Qt modules, models and DLLs we never load.
-& $pythonExe -m PyInstaller --noconfirm --clean --distpath $distRoot --workpath $workRoot `
-    (Join-Path $projectRoot "packaging\app.spec")
-if ($LASTEXITCODE -ne 0) { throw "Application build failed." }
-
+# dist\学习通PLUS (学习通PLUS.exe is also the task process; 卸载学习通PLUS.exe is the small
+# xxt-uninstall launcher), the zip, and the setup program: a small launcher with the setup UI and
+# the folder appended as one .tar.xz stream (crates\xxt-winsetup\src\payload.rs).
+& (Join-Path $release "xxt-pack.exe") --release $release --repo $projectRoot --out $distRoot --version $appVersion
+if ($LASTEXITCODE -ne 0) { throw "Packing failed." }
 $releaseDir = Join-Path $distRoot "学习通PLUS"
-Copy-Item -LiteralPath (Join-Path $projectRoot "README_DESKTOP.md") -Destination (Join-Path $releaseDir "README.txt") -Force
-# (No top-level assets folder: the app loads its icons from _internal\assets.)
-Copy-Item -LiteralPath (Join-Path $projectRoot "LICENSE") -Destination (Join-Path $releaseDir "LICENSE.txt") -Force
-# The uninstaller in the install folder: a copy of the launcher (same _internal) that starts in
-# uninstall mode because of its name (ui\winsetup.UNINSTALL_EXE).
-Copy-Item -LiteralPath (Join-Path $releaseDir "学习通PLUS.exe") -Destination (Join-Path $releaseDir "卸载学习通PLUS.exe") -Force
-# Qt ships build leftovers (objects-*\*.obj) inside its qml folder. They are never loaded and
-# their deep paths can exceed MAX_PATH when installed, so drop them from the release.
-Get-ChildItem -LiteralPath (Join-Path $releaseDir "_internal") -Directory -Recurse -Filter "objects-*" -ErrorAction SilentlyContinue |
-    Remove-Item -Recurse -Force
-# Release file names are ASCII: GitHub strips non-ASCII characters from release asset names.
-$versionMatch = Select-String -LiteralPath (Join-Path $projectRoot "ui\controller.py") -Pattern '^APP_VERSION = "([^"]+)"' | Select-Object -First 1
-$appVersion = if ($versionMatch) { $versionMatch.Matches[0].Groups[1].Value } else { "0.0.0" }
-$releaseZip = Join-Path $distRoot "XueXiTong-Plus-Windows-$appVersion.zip"
-Compress-Archive -LiteralPath $releaseDir -DestinationPath $releaseZip -CompressionLevel Optimal -Force
-# Installer: our own Qt Quick setup program (installer\setup.py) with the release zip
-# appended to the end of the exe. zipfile finds the archive from the file's end.
-$setupWork = Join-Path $buildRoot "pyinstaller-setup"
-$setupDist = Join-Path $buildRoot "setup-dist"
-Remove-Item -LiteralPath $setupWork, $setupDist -Recurse -Force -ErrorAction SilentlyContinue
-& $pythonExe -m PyInstaller --noconfirm --clean --distpath $setupDist --workpath $setupWork `
-    (Join-Path $projectRoot "packaging\setup.spec")
-if ($LASTEXITCODE -ne 0) { throw "Setup program build failed." }
-# The files to install, as one solid .tar.xz stream (installer\payload.py). Built after the setup
-# program: files it carries itself (its Qt and Python, listed in setup-manifest.json) are not
-# stored a second time. The no-install zip above stays a plain zip so Windows Explorer can open it.
-$payloadZip = Join-Path $buildRoot "setup-payload.bin"
-& $pythonExe (Join-Path $projectRoot "packaging\make_payload.py") $releaseDir $payloadZip (Join-Path $buildRoot "setup-manifest.json")
-if ($LASTEXITCODE -ne 0) { throw "Installer payload build failed." }
-Get-ChildItem -LiteralPath $distRoot -Filter "XueXiTong-Plus-Setup-*.exe" -ErrorAction SilentlyContinue | Remove-Item -Force
 $installer = Join-Path $distRoot "XueXiTong-Plus-Setup-$appVersion.exe"
-$out = [IO.File]::Open($installer, [IO.FileMode]::Create)
-try {
-    foreach ($part in @((Join-Path $setupDist "setup-stub.exe"), $payloadZip)) {
-        $in = [IO.File]::OpenRead($part)
-        try { $in.CopyTo($out) } finally { $in.Dispose() }
+$releaseZip = Join-Path $distRoot "XueXiTong-Plus-Windows-$appVersion.zip"
+
+# The task process loads and uses every heavy part once (captcha model, AI client, TLS, font, crypto).
+# 学习通PLUS.exe is a GUI program: capturing its output makes PowerShell wait for it.
+$selftest = & (Join-Path $releaseDir "学习通PLUS.exe") --selftest | ForEach-Object { $_ }
+if ($LASTEXITCODE -ne 0 -or ($selftest -join "`n") -match "FAILED") { throw "Worker self-test failed:`n$selftest" }
+$selftest | Set-Content -LiteralPath (Join-Path $buildRoot "selftest.json") -Encoding UTF8
+
+# The setup program unpacks exactly the release folder (no install, no registry).
+$check = Join-Path $buildRoot "extract-check"
+Remove-Item -LiteralPath $check -Recurse -Force -ErrorAction SilentlyContinue
+$p = Start-Process -FilePath $installer -ArgumentList @("--extract", "`"$check`"") -Wait -PassThru
+if ($p.ExitCode -ne 0) { throw "setup --extract failed." }
+$want = Get-ChildItem -LiteralPath $releaseDir -Recurse -File
+foreach ($f in $want) {
+    $rel = $f.FullName.Substring($releaseDir.Length + 1)
+    $got = Join-Path $check $rel
+    if (-not (Test-Path -LiteralPath $got) -or (Get-FileHash -LiteralPath $got).Hash -ne (Get-FileHash -LiteralPath $f.FullName).Hash) {
+        throw "Setup payload differs from the release folder: $rel"
     }
-} finally { $out.Dispose() }
+}
+if ((Get-ChildItem -LiteralPath $check -Recurse -File).Count -ne $want.Count) { throw "Setup payload has extra files." }
+Remove-Item -LiteralPath $check -Recurse -Force
 
 Write-Host "Build complete: $(Join-Path $releaseDir '学习通PLUS.exe')"
-Write-Host "Worker component: $(Join-Path $releaseDir 'chaoxing-worker.exe')"
 Write-Host "Release archive: $releaseZip"
 Write-Host "Installer: $installer"

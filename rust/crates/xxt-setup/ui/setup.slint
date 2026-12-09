@@ -1,0 +1,386 @@
+// 学习通PLUS setup wizard (installer/qml/Setup.qml): 欢迎 > 许可协议 > 安装选项 > 正在安装 > 完成
+
+import { Theme, Icons } from "../../xxt-desktop/ui/theme.slint";
+import { Glyph, Label, Muted, AppButton, AppSwitch, AppCheckBox, AppTextField } from "../../xxt-desktop/ui/widgets.slint";
+import { WizardFrame, WizardPage, Bullet } from "../../xxt-desktop/ui/wizard.slint";
+import { ScrollView } from "std-widgets.slint";
+
+export { Theme }
+
+export component SetupWindow inherits Window {
+    in property <string> version;
+    in property <string> installed-version;
+    in property <int> required-mb;
+    in property <bool> payload-ok: true;
+    in property <string> webview2-version;
+    in-out property <string> target-dir;
+    in property <string> free-text;
+    in-out property <int> step: 0;
+    // idle | installing | done | error
+    in property <string> state: "idle";
+    in property <float> progress;
+    in property <string> current-file;
+    in property <string> error-text;
+    in property <string> warning-text;
+    in-out property <bool> desktop: true;
+    in-out property <bool> start-menu: true;
+    in-out property <bool> launch: true;
+    in-out property <bool> deps: true;
+    in-out property <bool> accepted: false;
+    property <bool> busy: state == "installing";
+    callback browse();
+    callback dir-edited(string);
+    callback install();
+    callback finish();
+    callback cancel();
+    callback open-webview2-page();
+    callback minimize();
+    callback drag();
+
+    title: "学习通 PLUS 安装程序";
+    icon: @image-url("../../xxt-desktop/ui/assets/icon256.png");
+    no-frame: true;
+    width: 820px;
+    height: 560px;
+    background: Theme.surface;
+    default-font-family: Theme.ui-font;
+
+    WizardFrame {
+        subtitle: "版本 " + root.version + " · 安装程序";
+        steps: ["欢迎", "许可协议", "安装选项", "正在安装", "完成"];
+        step: root.step;
+        busy: root.busy;
+        close-tip: root.busy ? "安装中，无法关闭" : "关闭";
+        minimize => { root.minimize(); }
+        close => { root.cancel(); }
+        drag => { root.drag(); }
+
+        Rectangle {
+            // (the frame's content area starts 44px down, below the title bar)
+            y: 0;
+            height: root.height - 44px - 84px;
+            // 0 欢迎
+            WizardPage {
+                index: 0;
+                step: root.step;
+                VerticalLayout {
+                    padding-top: 30px;
+                    spacing: 14px;
+                    alignment: start;
+                    Text {
+                        text: "学习通 PLUS";
+                        font-size: 34px;
+                        font-weight: 800;
+                        color: Theme.text;
+                    }
+                    Label {
+                        wrap: word-wrap;
+                        color: Theme.muted;
+                        text: root.installed-version != ""
+                            ? "检测到已安装版本 " + root.installed-version + "，将升级到 " + root.version + "。你的配置和账号不会受影响。"
+                            : "欢迎！安装向导将把 学习通 PLUS " + root.version + " 安装到这台电脑上。";
+                    }
+                    Rectangle { height: 6px; }
+                    Bullet {
+                        glyph: Icons.people;
+                        text: "按当前用户安装，不需要管理员权限";
+                    }
+                    Bullet {
+                        glyph: Icons.download;
+                        text: "约 " + root.required-mb + " MB，可自选安装位置";
+                    }
+                    Bullet {
+                        glyph: Icons.delete;
+                        text: "可随时在“设置 → 应用”中卸载";
+                    }
+                    if !root.payload-ok: Rectangle {
+                        height: 40px;
+                        border-radius: Theme.radius;
+                        background: Theme.danger-soft;
+                        Label {
+                            x: 12px;
+                            text: "安装包内容缺失或已损坏，请重新下载安装程序。";
+                            color: Theme.danger;
+                        }
+                    }
+                }
+            }
+            // 1 许可协议
+            WizardPage {
+                index: 1;
+                step: root.step;
+                VerticalLayout {
+                    padding-top: 10px;
+                    spacing: 12px;
+                    Label {
+                        text: "许可协议";
+                        font-size: 22px;
+                        font-weight: 700;
+                    }
+                    Rectangle {
+                        vertical-stretch: 1;
+                        preferred-height: 1000px;
+                        border-radius: Theme.radius;
+                        background: Theme.sunken;
+                        ScrollView {
+                            content-width: self.visible-width;
+                            content-height: license.preferred-height + 24px;
+                            license := Text {
+                                x: 14px;
+                                y: 12px;
+                                width: parent.width - 28px;
+                                wrap: word-wrap;
+                                font-family: Theme.ui-font;
+                                font-size: 12px;
+                                color: Theme.text;
+                                text: "本软件基于开源项目 Samueli924/chaoxing，以 GNU 通用公共许可证第 3 版（GPL-3.0）发布：\n\n"
+                                    + "• 你可以自由使用、复制、修改和再分发本软件；再分发或衍生的版本必须同样以 GPL-3.0 开源，并附带源代码。\n"
+                                    + "• 禁止将本软件或其衍生版本作为闭源商业软件发布或销售，禁止用于盈利。\n"
+                                    + "• 本软件不提供任何担保。完整协议见安装目录中的 LICENSE 或 https://www.gnu.org/licenses/gpl-3.0.html。\n\n"
+                                    + "使用须知：\n\n"
+                                    + "• 本软件与超星、学习通官方无任何关联。\n"
+                                    + "• 使用自动化工具可能违反学习通用户协议及学校的课程或学术诚信规定，可能导致账号受限或成绩作废，相关后果由使用者自行承担。\n"
+                                    + "• 账号、密码、TOKEN、API Key 和 cookies 加密保存在本机 %APPDATA%\\ChaoxingDesktop（只有当前 Windows 用户能解密）。";
+                            }
+                        }
+                    }
+                    AppCheckBox {
+                        text: "我接受许可协议和使用须知";
+                        checked <=> root.accepted;
+                    }
+                }
+            }
+            // 2 安装选项
+            WizardPage {
+                index: 2;
+                step: root.step;
+                VerticalLayout {
+                    padding-top: 10px;
+                    spacing: 10px;
+                    alignment: start;
+                    Label {
+                        text: "安装选项";
+                        font-size: 22px;
+                        font-weight: 700;
+                    }
+                    Muted { text: "安装位置"; }
+                    HorizontalLayout {
+                        spacing: 8px;
+                        AppTextField {
+                            horizontal-stretch: 1;
+                            text: root.target-dir;
+                            edited(t) => { root.dir-edited(t); }
+                        }
+                        AppButton {
+                            text: "浏览…";
+                            glyph: Icons.folder;
+                            clicked => { root.browse(); }
+                        }
+                    }
+                    Muted {
+                        text: "需要约 " + root.required-mb + " MB" + (root.free-text != "" ? " · " + root.free-text : "");
+                    }
+                    Rectangle { height: 4px; }
+                    AppSwitch {
+                        text: "创建桌面快捷方式";
+                        checked <=> root.desktop;
+                    }
+                    AppSwitch {
+                        text: "添加到开始菜单";
+                        checked <=> root.start-menu;
+                    }
+                    AppSwitch {
+                        text: "安装完成后启动 学习通 PLUS";
+                        checked <=> root.launch;
+                    }
+                    Rectangle { height: 4px; }
+                    Muted { text: "运行组件"; }
+                    Rectangle {
+                        border-radius: Theme.radius;
+                        background: root.webview2-version != "" ? Theme.sunken : Theme.warning-soft;
+                        HorizontalLayout {
+                            padding: 10px;
+                            padding-left: 12px;
+                            spacing: 10px;
+                            Glyph {
+                                text: root.webview2-version != "" ? Icons.check : Icons.warning;
+                                color: root.webview2-version != "" ? Theme.success : Theme.warning;
+                            }
+                            VerticalLayout {
+                                horizontal-stretch: 1;
+                                spacing: 1px;
+                                Label { text: "Microsoft Edge WebView2 运行时"; }
+                                Text {
+                                    wrap: word-wrap;
+                                    font-size: 11px;
+                                    color: Theme.muted;
+                                    text: root.webview2-version != ""
+                                        ? "已安装 · 版本 " + root.webview2-version
+                                        : "未安装。视频预览需要它，可在安装时从微软官网下载（约 2 MB，安装过程中再联网获取运行时）";
+                                }
+                            }
+                            if root.webview2-version == "": VerticalLayout {
+                                alignment: center;
+                                AppSwitch { checked <=> root.deps; }
+                            }
+                        }
+                    }
+                }
+            }
+            // 3 正在安装
+            WizardPage {
+                index: 3;
+                step: root.step;
+                VerticalLayout {
+                    padding-top: 10px;
+                    spacing: 14px;
+                    alignment: start;
+                    Label {
+                        text: "正在安装";
+                        font-size: 22px;
+                        font-weight: 700;
+                    }
+                    Rectangle { height: 30px; }
+                    Text {
+                        text: round(root.progress * 100) + "%";
+                        color: Theme.accent;
+                        font-size: 44px;
+                        font-weight: 900;
+                    }
+                    Rectangle {
+                        height: 8px;
+                        border-radius: 4px;
+                        background: Theme.sunken;
+                        clip: true;
+                        bar := Rectangle {
+                            x: 0;
+                            width: parent.width * root.progress;
+                            border-radius: 4px;
+                            background: Theme.accent;
+                            animate width { duration: 220ms; easing: ease-out; }
+                            // moving sheen on the filled part (only while installing)
+                            if root.busy: Rectangle {
+                                width: 80px;
+                                x: -80px + mod(animation-tick() / 1ms, 1200) / 1200 * (bar.width + 80px);
+                                opacity: 0.35;
+                                background: @linear-gradient(90deg, transparent 0%, #ffffff 50%, transparent 100%);
+                            }
+                        }
+                    }
+                    Text {
+                        text: root.current-file;
+                        color: Theme.faint;
+                        font-size: 11px;
+                        overflow: elide;
+                    }
+                }
+            }
+            // 4 完成 / 出错
+            done-page := WizardPage {
+                index: 4;
+                step: root.step;
+                property <bool> ok: root.state == "done";
+                VerticalLayout {
+                    padding-top: 30px;
+                    spacing: 14px;
+                    alignment: start;
+                    Rectangle {
+                        width: 56px;
+                        height: 56px;
+                        border-radius: 28px;
+                        background: done-page.ok ? Theme.success-soft : Theme.danger-soft;
+                        Glyph {
+                            text: done-page.ok ? Icons.check : Icons.warning;
+                            font-size: 24px;
+                            color: done-page.ok ? Theme.success : Theme.danger;
+                        }
+                    }
+                    Label {
+                        text: done-page.ok ? "安装完成" : "安装没有完成";
+                        font-size: 24px;
+                        font-weight: 700;
+                    }
+                    Label {
+                        wrap: word-wrap;
+                        color: Theme.muted;
+                        text: done-page.ok ? "学习通 PLUS 已安装到：\n" + root.target-dir : root.error-text;
+                    }
+                    if done-page.ok && root.warning-text != "": Rectangle {
+                        border-radius: Theme.radius;
+                        background: Theme.warning-soft;
+                        VerticalLayout {
+                            padding: 12px;
+                            spacing: 8px;
+                            Label {
+                                wrap: word-wrap;
+                                text: root.warning-text + "程序可以正常使用，只是视频预览无法显示。";
+                            }
+                            HorizontalLayout {
+                                alignment: start;
+                                AppButton {
+                                    text: "打开微软 WebView2 下载页";
+                                    glyph: Icons.link;
+                                    clicked => { root.open-webview2-page(); }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        // ---------- buttons
+        Rectangle {
+            y: root.height - 44px - 76px;
+            height: 76px;
+            Rectangle {
+                y: 0;
+                height: 1px;
+                background: Theme.border;
+            }
+            HorizontalLayout {
+                padding-top: 20px;
+                padding-bottom: 20px;
+                spacing: 10px;
+                if root.step == 1 || root.step == 2: AppButton {
+                    text: "上一步";
+                    kind: "flat";
+                    glyph: Icons.left;
+                    clicked => { root.step -= 1; }
+                }
+                Rectangle { horizontal-stretch: 1; }
+                if root.step < 3: AppButton {
+                    text: "取消";
+                    clicked => { root.cancel(); }
+                }
+                if root.step == 0: AppButton {
+                    text: root.installed-version != "" ? "开始升级" : "开始";
+                    kind: "primary";
+                    enabled: root.payload-ok;
+                    clicked => { root.step = 1; }
+                }
+                if root.step == 1: AppButton {
+                    text: "下一步";
+                    kind: "primary";
+                    enabled: root.accepted;
+                    clicked => { root.step = 2; }
+                }
+                if root.step == 2: AppButton {
+                    text: "安装";
+                    glyph: Icons.download;
+                    kind: "primary";
+                    enabled: root.target-dir != "";
+                    clicked => { root.install(); }
+                }
+                if root.step == 4 && root.state == "error": AppButton {
+                    text: "返回重试";
+                    clicked => { root.step = 2; }
+                }
+                if root.step == 4: AppButton {
+                    text: root.state == "done" && root.launch ? "完成并启动" : "完成";
+                    kind: "primary";
+                    clicked => { root.finish(); }
+                }
+            }
+        }
+    }
+}

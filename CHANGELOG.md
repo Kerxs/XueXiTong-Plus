@@ -1,0 +1,43 @@
+# 更新记录
+
+每次修改都在“未发布”下记一条（改了什么、为什么、有没有兼容影响）；发版时把它们移到新版本号下面。面向用户的发布说明另写（不重要的更新只写“解决了一些已知问题。”）。
+
+## 未发布
+
+- 无
+
+## 1.3.6（未发布，Rust 重写）
+
+### 变更
+- 整个应用用 Rust 重写：电脑版界面（Slint）、任务进程、安装 / 卸载程序，手机版任务核心（JNI，`libxxtplus.so`）。任务处理规则与 1.3.5 逐条一致（Python 代码保留为行为规格）。
+- 手机版改为正式版：不再用 Chaquopy 和 ONNX Runtime，验证码由 Rust 识别，与电脑版同一模型、同一预处理；必须用正式签名构建。
+- 手机新增“检测局域网模型”，接口地址允许局域网 http；设置与电脑版共用同一份表单。
+- “自动更新任务代码”改为签名的“任务规则包”（`rules-manifest.json` / `xxtplus-rules-<id>.json`，同一渠道、同一把密钥）；1.3.5 及以前的代码热更新渠道不动。
+- 体积（第一步，目标每个包 ≤ 30 MiB，内容不减）：release 编译改为体积优先（`opt-level = "s"` + 完整 LTO；任务核心和验证码推理仍按速度优化）；`卸载学习通PLUS.exe` 从主程序的完整副本改为一个小启动器（0.3 MiB，运行 `学习通PLUS.exe --uninstall` 并转发参数和退出码，卸载界面、`--quiet`、`--keep-account` 和注册表卸载命令不变）。结果：安装程序 73.0 → 29.1 MiB，免安装 zip 85.5 → 23.4 MiB，APK 47.9 → 24.7 MiB。
+- 体积（第二步，目标每个包 ≤ 15 MiB，内容不减）：安装程序 29.1 → 12.3 MiB，免安装 zip 23.4 → 13.4 MiB，APK 24.7 → 14.6 MiB。
+  - 验证码推理从 tract 换成自写的 `xxt-onnx`（只实现这个模型用到的 17 个算子），输出与 onnxruntime 逐位相同（400 个生成样本；tract 有 28 个不同），识别结果与 ddddocr 相同。
+  - 任务进程并进主程序：`学习通PLUS.exe --worker / --list-courses / --selftest`，不再单独发 `chaoxing-worker.exe`（升级时删除旧文件）；任务行为、输出和退出码不变。
+  - 模型以 xz 发行（`ocr/common_old.onnx.xz`，13 → 6.1 MB），读取时在内存里解压；手机升级后删除旧的未压缩模型。
+  - 安装程序改为小启动器 + 一条整体压缩的数据（安装界面和应用共用代码只存一份），启动时把安装界面解到临时目录运行，结束后删除。
+  - 编译改为 `opt-level = "z"`（验证码推理仍为 3）；字体反爬映射表从 1.5 MB JSON 改为 0.6 MB 二进制（测试核对两者完全一致）；zip 用 zopfli 压缩。
+  - Slint 的排版库 parley_engine 打补丁，不链接 ICU4X 的中日文分词词典和东南亚文字的 LSTM 模型（约 2.2 MiB）：中文显示和换行不变；文本框里中日文双击选词改为逐字；泰、老、高棉、缅文长行不按词断行（界面没有这些文字）。见 `rust/patches/README.md`。
+  - 程序里不再含有构建机器的用户路径（`--remap-path-prefix`）。
+- 修复：`Setup.exe --extract` 不带目录时会把文件解到当前文件夹；现在提示用法并返回 2。
+
+### 维护基线
+- 新增 `rust/check.ps1`（`cargo fmt --check`、clippy `-D warnings`、`cargo test`、`cargo deny check`），CI 每次推送都跑；CI 的安卓任务改为 cargo-ndk 构建。
+- 去掉不用的依赖 `anyhow`、`tract-onnx`（连带 RUSTSEC-2026-0217 的那条依赖链）。
+- 依赖审计：`time` 升级（RUSTSEC-2026-0009），`tract-onnx` 0.21 → 0.22（RUSTSEC-2026-0217，验证码 12 个样本仍与 ddddocr 一致），`zip` 2 → 9（RUSTSEC-2026-0367 等）。`deny.toml` 写明理由后忽略三条：curve25519-dalek 的 AVX-512 后端问题（只在 nightly 编译器上启用）、ttf-parser 和 chrono 不再维护（无已知漏洞，计划替换）。
+- 新增手机运行链路测试 `runReportsEventsAndEnds`（调试包和发布包都跑）；release 构建检查 R8 没有改掉 `TaskService$Sink.emit`。
+- 修复 Python 测试 `test_android_bridge` 在 Windows 上因日志文件未关闭而失败。
+- 手机原生库的 cargo 输出放到 ASCII 路径（NDK 链接器打不开含中文的路径）。
+- `THIRD_PARTY_NOTICES.md` 改为 1.3.6 实际分发的组件。
+
+### 兼容性
+- 安装位置、注册表项、`%APPDATA%\ChaoxingDesktop`、`config.ini`（含 `enc:v1:` 加密值）、QSettings 位置、发行文件名都与 1.3.5 相同。
+- 1.3.5 的应用内更新会直接下载并运行 1.3.6 安装程序，原地升级（删除旧的 `_internal`），账号、设置、界面偏好保留。
+- 手机：同一签名、`versionCode` 10306，可覆盖安装；首次启动删除旧的 Python 资源目录。
+
+## 更早的版本
+
+1.3.5 及以前见 [GitHub Releases](https://github.com/Kerxs/XueXiTong-Plus/releases)。

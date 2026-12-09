@@ -96,8 +96,8 @@ object SettingsModel {
     var moreOpen by mutableStateOf(false)
 
     suspend fun load(ctx: Context) = withContext(Dispatchers.IO) {
-        val s = JSONObject(PythonBridge.settingsSchema(ctx))
-        val v = JSONObject(PythonBridge.loadSettings(ctx))
+        val s = JSONObject(TaskBridge.settingsSchema(ctx))
+        val v = JSONObject(TaskBridge.loadSettings(ctx))
         withContext(Dispatchers.Main) {
             schema = s
             values.clear()
@@ -108,13 +108,13 @@ object SettingsModel {
 
     private fun json() = JSONObject(values.toMap()).toString()
 
-    suspend fun save(ctx: Context) = withContext(Dispatchers.IO) { PythonBridge.saveSettings(ctx, json()) }
+    suspend fun save(ctx: Context) = withContext(Dispatchers.IO) { TaskBridge.saveSettings(ctx, json()) }
 
     /** Why 开始运行 cannot start ("" = ready). Same rule and wording as the desktop (core/settings.py). */
-    suspend fun problem(ctx: Context): String = withContext(Dispatchers.IO) { PythonBridge.setupProblem(ctx, json()) }
+    suspend fun problem(ctx: Context): String = withContext(Dispatchers.IO) { TaskBridge.setupProblem(ctx, json()) }
 
     /** The guide's 答题来源 step (stricter: 题库 needs its token / address). */
-    suspend fun guideProblem(ctx: Context): String = withContext(Dispatchers.IO) { PythonBridge.guideProblem(ctx, json()) }
+    suspend fun guideProblem(ctx: Context): String = withContext(Dispatchers.IO) { TaskBridge.guideProblem(ctx, json()) }
 
     fun basic(): List<JSONObject> = schema.optJSONArray("basic").objects()
     fun group(id: String): JSONObject? = schema.optJSONArray("groups").objects().firstOrNull { it.optString("id") == id }
@@ -288,6 +288,7 @@ fun FieldView(f: JSONObject) {
         "backupproviders" -> BackupProvidersField()
         "more" -> MoreRow(label, hint)
         "aitest" -> AiTestRow()
+        "lanmodels" -> LanModelsField(label, hint)
         else -> Unit  // display-only types the phone does not use
     }
 }
@@ -483,7 +484,7 @@ private fun ProviderPicker(
                     OutlinedTextField(name, { name = it.take(24) }, label = { Text("名称") }, singleLine = true,
                         modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(Dimens.radius), colors = fieldColors())
                     OutlinedTextField(url, { url = it.trim() }, label = { Text("接口地址") }, singleLine = true,
-                        placeholder = { Text("https://api.example.com/v1") },
+                        placeholder = { Text("https://api.example.com/v1 或 http://192.168.1.10:8080/v1") },
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
                         modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(Dimens.radius), colors = fieldColors())
                     Text(error.ifEmpty { "地址填到 /v1，不要带 /chat/completions" },
@@ -494,7 +495,7 @@ private fun ProviderPicker(
                 XButton("保存并使用", {
                     scope.launch {
                         val result = withContext(Dispatchers.IO) {
-                            JSONObject(PythonBridge.addCustomProvider(ctx, saved, name, url))
+                            JSONObject(TaskBridge.addCustomProvider(ctx, saved, name, url))
                         }
                         if (result.optBoolean("ok")) {
                             values[CUSTOM_PROVIDERS] = result.optString("value")
@@ -521,7 +522,7 @@ private fun ProviderPicker(
                 XButton("删除", {
                     scope.launch {
                         values[CUSTOM_PROVIDERS] = withContext(Dispatchers.IO) {
-                            PythonBridge.removeCustomProvider(ctx, saved, s.endpoint)
+                            TaskBridge.removeCustomProvider(ctx, saved, s.endpoint)
                         }
                         if (onPick == null && endpoint == s.endpoint) values["tiku.endpoint"] = ""
                         removing = null
@@ -574,7 +575,7 @@ private fun ModelPicker() {
     fun fetch() {
         busy = true; error = ""
         scope.launch {
-            val result = withContext(Dispatchers.IO) { JSONObject(PythonBridge.listModels(ctx, endpoint, key, "")) }
+            val result = withContext(Dispatchers.IO) { JSONObject(TaskBridge.listModels(ctx, endpoint, key, values["tiku.http_proxy"] ?: "")) }
             busy = false
             if (result.optBoolean("ok")) {
                 models.clear()
@@ -626,10 +627,10 @@ private fun storeBackups(list: List<Backup>) {
     }).toString()
 }
 
-/** Same rules as core/aiproviders.problem with cloud_only (the phone only uses cloud services). */
+/** Same rules as core aiproviders::problem on a phone: https, or http on the home network. */
 private fun backupProblem(b: Backup): String = when {
     b.endpoint.isEmpty() -> "还没选择服务商"
-    !b.endpoint.startsWith("https://") -> "手机上只能使用 https 开头的云端服务"
+    !b.endpoint.startsWith("https://") && !isLanEndpoint(b.endpoint) -> "手机上只能使用 https 地址，或家里局域网的 http 地址"
     b.model.isEmpty() -> "还没填写模型名称"
     b.key.isEmpty() -> "还没填写 API Key"
     else -> ""
@@ -753,7 +754,7 @@ private fun BackupEditor(index: Int, entry: Backup?, onClose: () -> Unit) {
                 XButton(if (busy) "正在获取…" else "获取可用模型", {
                     busy = true; error = ""
                     scope.launch {
-                        val result = withContext(Dispatchers.IO) { JSONObject(PythonBridge.listModels(ctx, endpoint, key, "")) }
+                        val result = withContext(Dispatchers.IO) { JSONObject(TaskBridge.listModels(ctx, endpoint, key, values["tiku.http_proxy"] ?: "")) }
                         busy = false
                         if (result.optBoolean("ok")) {
                             models.clear()
@@ -833,7 +834,7 @@ private fun AiTestRow() {
             state = "running"
             scope.launch {
                 val started = System.currentTimeMillis()
-                val reason = withContext(Dispatchers.IO) { PythonBridge.testAi(ctx, endpoint, key, model) }
+                val reason = withContext(Dispatchers.IO) { TaskBridge.testAi(ctx, endpoint, key, model, values["tiku.http_proxy"] ?: "") }
                 state = if (reason.isEmpty()) "ok" else "error"
                 message = reason.ifEmpty { "可以使用，%.1f 秒回答".format((System.currentTimeMillis() - started) / 1000.0) }
             }
@@ -841,5 +842,69 @@ private fun AiTestRow() {
             enabled = state != "running" && endpoint.isNotBlank() && model.isNotBlank())
         Text(when (state) { "idle" -> "选好模型后点一下，确认 API Key 和模型都能用"; "ok" -> "✓ $message"; else -> message },
             color = when (state) { "ok" -> c.success; "error" -> c.danger; else -> c.muted }, fontSize = 12.sp)
+    }
+}
+
+/** http on the home network (192.168.x / 10.x / 172.16–31.x): the same rule as the core's aichat::is_lan. */
+fun isLanEndpoint(url: String): Boolean {
+    val host = runCatching { Uri.parse(url.trim()).host }.getOrNull() ?: return false
+    val p = host.split('.').mapNotNull { it.toIntOrNull() }
+    if (p.size != 4 || host.count { it == '.' } != 3) return false
+    return p[0] == 10 || (p[0] == 192 && p[1] == 168) || (p[0] == 172 && p[1] in 16..31)
+}
+
+/**
+ * 检测局域网模型: a model server (llama.cpp, Ollama, LM Studio…) on a computer in the same Wi-Fi.
+ * Asks the address the user types on the common ports; picking a model saves the server as a
+ * custom provider and makes it the 答题模型.
+ */
+@Composable
+private fun LanModelsField(label: String, hint: String) {
+    val ctx = LocalContext.current
+    val c = X.colors
+    val scope = rememberCoroutineScope()
+    val values = SettingsModel.values
+    var host by remember { mutableStateOf(runCatching { Uri.parse(values["tiku.endpoint"] ?: "").host }.getOrNull()
+        ?.takeIf { isLanEndpoint(values["tiku.endpoint"] ?: "") }.orEmpty()) }
+    var busy by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf("") }
+    val found = remember { mutableStateListOf<Pair<String, String>>() }   // endpoint to model
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text(label, color = c.text, fontSize = 14.sp)
+        OutlinedTextField(host, { host = it.trim() }, label = { Text("电脑的局域网地址") }, singleLine = true,
+            placeholder = { Text("192.168.1.10") },
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
+            modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(Dimens.radius), colors = fieldColors())
+        XButton(if (busy) "正在检测…" else "检测", {
+            busy = true; error = ""; found.clear()
+            scope.launch {
+                val r = withContext(Dispatchers.IO) { runCatching { JSONObject(TaskBridge.detectLanModels(ctx, host)) }.getOrNull() }
+                busy = false
+                if (r?.optBoolean("ok") == true) {
+                    r.optJSONArray("found").objects().forEach { s ->
+                        val arr = s.optJSONArray("models") ?: JSONArray()
+                        for (j in 0 until arr.length()) found.add(s.optString("endpoint") to arr.getString(j))
+                    }
+                } else {
+                    error = r?.optString("error").orEmpty().ifEmpty { "检测失败" }
+                }
+            }
+        }, Modifier.fillMaxWidth(), kind = Kind.Secondary, enabled = !busy && host.isNotBlank())
+        found.forEach { (endpoint, model) ->
+            val chosen = values["tiku.endpoint"] == endpoint && values["tiku.model"] == model
+            FilterChip(selected = chosen, onClick = {
+                scope.launch {
+                    val saved = values[CUSTOM_PROVIDERS] ?: ""
+                    val r = withContext(Dispatchers.IO) {
+                        runCatching { JSONObject(TaskBridge.addCustomProvider(ctx, saved, "局域网 ${Uri.parse(endpoint).host}", endpoint)) }.getOrNull()
+                    }
+                    if (r?.optBoolean("ok") == true) values[CUSTOM_PROVIDERS] = r.optString("value")
+                    values["tiku.endpoint"] = endpoint
+                    values["tiku.model"] = model
+                }
+            }, label = { Text("$model  ·  ${endpoint.removePrefix("http://").removeSuffix("/v1")}") },
+                colors = chipColors(), border = chipBorder(chosen), modifier = Modifier.fillMaxWidth())
+        }
+        Text(error.ifEmpty { hint }, color = if (error.isEmpty()) c.muted else c.danger, fontSize = 12.sp)
     }
 }

@@ -1,0 +1,3 @@
+# Line width of the existing code (the Python port keeps long, flat lines); everything else is rustfmt's default.
+max_width = 140
+

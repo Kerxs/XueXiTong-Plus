@@ -1,0 +1,618 @@
+// 设置 (SettingsPage.qml + AdvancedOptions.qml): menu on the left, the picked entry on the right.
+// The config.ini groups are drawn from the shared schema (xxt_core::schema) as SettingField rows.
+
+import { Theme, Icons } from "theme.slint";
+import { AppButton, IconButton, Card, Label, Muted, Glyph, AppTextField, AppSwitch, AppCheckBox, SpinBox, Select, Segmented, SettingRow, Divider, Choice } from "widgets.slint";
+import { Ctl, SettingField, MenuEntry, ProviderPick, BackupItem } from "ctl.slint";
+import { ScrollView } from "std-widgets.slint";
+
+component MenuItem inherits Rectangle {
+    in property <MenuEntry> entry;
+    in property <bool> current;
+    callback picked();
+    height: entry.heading ? 30px : 38px;
+    border-radius: 19px;
+    background: current ? Theme.accent-soft : ta.has-hover && !entry.heading ? Theme.surface-alt : transparent;
+    animate background { duration: Theme.normal; }
+    if entry.heading: Muted {
+        x: 14px;
+        y: parent.height - self.height - 4px;
+        text: entry.title;
+        font-size: 11px;
+        wrap: no-wrap;
+    }
+    if !entry.heading: HorizontalLayout {
+        padding-left: 14px;
+        spacing: 10px;
+        Glyph {
+            text: entry.icon;
+            width: 16px;
+            color: current ? Theme.accent : Theme.muted;
+        }
+        Label {
+            text: entry.title;
+            color: current ? Theme.accent : Theme.text;
+            font-weight: current ? 600 : 400;
+        }
+    }
+    ta := TouchArea {
+        enabled: !entry.heading;
+        mouse-cursor: pointer;
+        clicked => { root.picked(); }
+    }
+}
+
+// One answer source in the 答题方式 list: numbered when picked
+component ProviderChip inherits Rectangle {
+    in property <ProviderPick> p;
+    callback toggled();
+    height: 52px;
+    border-radius: Theme.radius;
+    background: p.order > 0 ? Theme.accent-soft : Theme.surface-alt;
+    border-width: 1px;
+    border-color: p.order > 0 ? Theme.accent : Theme.border;
+    animate background, border-color { duration: Theme.fast; }
+    HorizontalLayout {
+        padding-left: 10px;
+        padding-right: 10px;
+        spacing: 10px;
+        Rectangle {
+            width: 22px;
+            height: 22px;
+            y: (parent.height - self.height) / 2;
+            border-radius: 11px;
+            background: p.order > 0 ? Theme.accent : Theme.surface;
+            border-width: p.order > 0 ? 0px : 1px;
+            border-color: Theme.border-strong;
+            Label {
+                text: p.order > 0 ? p.order : "";
+                color: Theme.accent-text;
+                font-size: 11px;
+                horizontal-alignment: center;
+            }
+        }
+        VerticalLayout {
+            alignment: center;
+            spacing: 1px;
+            Label {
+                text: p.label;
+                font-weight: 600;
+            }
+            Muted {
+                text: p.hint;
+                wrap: no-wrap;
+                overflow: elide;
+            }
+        }
+    }
+    TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.toggled(); }
+    }
+}
+
+export component FieldRow inherits VerticalLayout {
+    in property <SettingField> f;
+    in property <bool> locked;
+    spacing: 6px;
+    if f.kind == "heading": VerticalLayout {
+        padding-top: 6px;
+        Label {
+            text: f.label;
+            font-size: 14px;
+            font-weight: 600;
+        }
+    }
+    if f.kind == "switch": SettingRow {
+        label: f.label;
+        hint: f.hint;
+        AppSwitch {
+            checked: f.on;
+            enabled: !locked;
+            toggled(v) => { Ctl.field-changed(f.id, v ? "true" : "false"); }
+        }
+    }
+    if f.kind == "number" || f.kind == "percent": SettingRow {
+        label: f.label;
+        hint: f.hint;
+        SpinBox {
+            enabled: !locked;
+            value: f.kind == "percent" ? f.number * 100 : f.number;
+            minimum: f.kind == "percent" ? 0 : f.minimum;
+            maximum: f.kind == "percent" ? 100 : f.maximum;
+            step: f.kind == "percent" ? 5 : f.step;
+            decimals: f.kind == "percent" ? 0 : f.decimals;
+            suffix: f.kind == "percent" ? "%" : f.suffix;
+            changed(v) => { Ctl.field-changed(f.id, f.kind == "percent" ? v / 100 : v); }
+        }
+    }
+    if f.kind == "choice": SettingRow {
+        label: f.label;
+        hint: f.hint;
+        Select {
+            min-width: 260px;
+            enabled: !locked;
+            model: f.options;
+            current: f.value;
+            current-label: f.value-label;
+            picked(v) => { Ctl.field-changed(f.id, v); }
+        }
+    }
+    if f.kind == "text" || f.kind == "secret": VerticalLayout {
+        spacing: 4px;
+        Label { text: f.label; }
+        AppTextField {
+            enabled: !locked;
+            text: f.value;
+            password: f.kind == "secret";
+            placeholder: f.hint;
+            edited(t) => { Ctl.field-changed(f.id, t); }
+        }
+    }
+    if f.kind == "providers": VerticalLayout {
+        spacing: 8px;
+        Label { text: f.label; }
+        Segmented {
+            enabled: !locked;
+            model: [{ value: "none", label: "不查找" }, { value: "tiku", label: "题库" }, { value: "ai", label: "AI 大模型" }, { value: "both", label: "题库 + AI" }];
+            current: f.value-label;
+            picked(v) => { Ctl.set-answer-mode(v); }
+        }
+        Muted { text: f.hint; }
+        for p in Ctl.provider-picks: ProviderChip {
+            p: p;
+            toggled => { Ctl.toggle-provider(p.value); }
+        }
+    }
+    if f.kind == "aiprovider": SettingRow {
+        label: "服务商";
+        hint: Ctl.provider-name == "" ? "还没选择：点右边选择服务商" : Ctl.provider-name;
+        HorizontalLayout {
+            spacing: 8px;
+            if Ctl.console-url != "": AppButton {
+                text: "获取 API Key";
+                glyph: Icons.link;
+                kind: "flat";
+                clicked => { Ctl.open-url(Ctl.console-url); }
+            }
+            AppButton {
+                text: "选择服务商";
+                glyph: Icons.chevron-right;
+                enabled: !locked;
+                clicked => { Ctl.open-picker(false); }
+            }
+        }
+    }
+    if f.kind == "modelpicker": VerticalLayout {
+        spacing: 6px;
+        HorizontalLayout {
+            spacing: 8px;
+            Label {
+                text: "选择模型";
+                horizontal-stretch: 1;
+            }
+            Muted {
+                text: Ctl.models-status;
+                wrap: no-wrap;
+            }
+            IconButton {
+                glyph: Icons.refresh;
+                tip: "重新获取模型列表";
+                clicked => { Ctl.refresh-models(); }
+            }
+        }
+        if Ctl.models.length > 0: Rectangle {
+            height: min(Ctl.models.length * 30px + 8px, 200px);
+            border-radius: Theme.radius;
+            background: Theme.surface-alt;
+            ScrollView {
+                VerticalLayout {
+                    padding: 4px;
+                    for m in Ctl.models: Rectangle {
+                        height: 30px;
+                        border-radius: 6px;
+                        background: m == f.value ? Theme.accent-soft : mt.has-hover ? Theme.surface : transparent;
+                        Label {
+                            x: 10px;
+                            text: m;
+                            font-size: 12px;
+                            color: m == f.value ? Theme.accent : Theme.text;
+                        }
+                        mt := TouchArea {
+                            mouse-cursor: pointer;
+                            clicked => { Ctl.pick-model(m); }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    if f.kind == "aitest": HorizontalLayout {
+        spacing: 10px;
+        AppButton {
+            text: Ctl.test-kind == "running" ? "测试中…" : "测试一下";
+            glyph: Icons.sparkle;
+            enabled: Ctl.test-kind != "running";
+            clicked => { Ctl.test-ai(); }
+        }
+        Muted {
+            horizontal-stretch: 1;
+            text: Ctl.test-status;
+            color: Ctl.test-kind == "ok" ? Theme.success : Ctl.test-kind == "error" ? Theme.danger : Theme.muted;
+            vertical-alignment: center;
+        }
+    }
+    if f.kind == "backupproviders": VerticalLayout {
+        spacing: 6px;
+        SettingRow {
+            label: "备用服务商";
+            hint: "首选连不上、额度用完或出错时，依次改用这些服务商";
+            AppButton {
+                text: "添加";
+                glyph: Icons.add;
+                enabled: !locked && Ctl.backups.length < 8;
+                clicked => { Ctl.backup-action("add", -1); }
+            }
+        }
+        for b[i] in Ctl.backups: Rectangle {
+            height: 44px;
+            border-radius: Theme.radius;
+            background: Theme.surface-alt;
+            HorizontalLayout {
+                padding-left: 10px;
+                padding-right: 4px;
+                spacing: 4px;
+                VerticalLayout {
+                    horizontal-stretch: 1;
+                    alignment: center;
+                    Label {
+                        text: (i + 1) + ". " + b.name;
+                        font-size: 12px;
+                        overflow: elide;
+                    }
+                    Muted {
+                        text: b.problem != "" ? b.problem : b.model;
+                        color: b.problem != "" ? Theme.warning : Theme.muted;
+                        wrap: no-wrap;
+                        overflow: elide;
+                    }
+                }
+                IconButton { glyph: Icons.up; enabled: i > 0; clicked => { Ctl.backup-action("up", i); } }
+                IconButton { glyph: Icons.down; enabled: i < Ctl.backups.length - 1; clicked => { Ctl.backup-action("down", i); } }
+                IconButton { glyph: Icons.star; tip: "设为首选"; clicked => { Ctl.backup-action("promote", i); } }
+                IconButton { glyph: Icons.edit; clicked => { Ctl.backup-action("edit", i); } }
+                IconButton { glyph: Icons.delete; glyph-color: Theme.danger; clicked => { Ctl.backup-action("remove", i); } }
+            }
+        }
+    }
+    if f.kind == "more": Rectangle {
+        height: 40px;
+        border-radius: Theme.radius;
+        background: mt2.has-hover ? Theme.surface-alt : transparent;
+        HorizontalLayout {
+            padding-left: 6px;
+            spacing: 8px;
+            Glyph {
+                text: Ctl.more-open ? Icons.chevron-down : Icons.chevron-right;
+                font-size: 11px;
+                width: 14px;
+            }
+            Label {
+                text: f.label;
+                font-weight: 600;
+            }
+            Muted {
+                horizontal-stretch: 1;
+                text: f.hint;
+                wrap: no-wrap;
+                overflow: elide;
+            }
+        }
+        mt2 := TouchArea {
+            mouse-cursor: pointer;
+            clicked => { Ctl.toggle-more(); }
+        }
+    }
+    if f.kind == "localmodels": SettingRow {
+        label: "本机模型";
+        hint: Ctl.local-status != "" ? Ctl.local-status : "检测本机运行的 llama.cpp、Ollama、LM Studio 等模型服务";
+        AppButton {
+            text: "自动检测";
+            glyph: Icons.search;
+            enabled: !locked;
+            clicked => { Ctl.detect-local(); }
+        }
+    }
+}
+
+export component SettingsPage inherits Rectangle {
+    callback guide-requested();
+    callback update-requested();
+    property <bool> locked: Ctl.running;
+    HorizontalLayout {
+        spacing: Theme.gap;
+        VerticalLayout {
+            width: 216px;
+            spacing: 2px;
+            Label {
+                text: "设置";
+                font-size: 22px;
+                font-weight: 600;
+            }
+            Rectangle { height: 8px; }
+            for m in Ctl.menu: MenuItem {
+                entry: m;
+                current: m.id == Ctl.section;
+                picked => { Ctl.pick-section(m.id); }
+            }
+            Rectangle { vertical-stretch: 1; }
+        }
+        ScrollView {
+            horizontal-stretch: 1;
+            VerticalLayout {
+                padding-right: 12px;
+                padding-bottom: 12px;
+                spacing: Theme.gap;
+                alignment: start;
+                // ---------- 账号
+                if Ctl.section == "account": Card {
+                    title: "账号";
+                    subtitle: "账号信息加密保存在本机（只有当前 Windows 用户能解密）";
+                    icon: Icons.people;
+                    AppSwitch {
+                        text: "使用本地 cookies 登录";
+                        checked: Ctl.use-cookies;
+                        enabled: !locked;
+                        toggled(v) => { Ctl.set-use-cookies(v); }
+                    }
+                    if Ctl.use-cookies: Muted {
+                        text: Ctl.has-cookies ? "已找到 cookies.txt。开启后账号密码不参与登录。" : "配置目录中还没有 cookies.txt，请先放入该文件。";
+                        color: Ctl.has-cookies ? Theme.muted : Theme.warning;
+                    }
+                    VerticalLayout {
+                        spacing: 8px;
+                        opacity: Ctl.use-cookies ? 0.5 : 1;
+                        Muted { text: "账号"; }
+                        user := AppTextField {
+                            enabled: !locked && !Ctl.use-cookies;
+                            placeholder: "手机号或学习通账号";
+                            text: Ctl.username;
+                            edited(t) => { Ctl.set-account(t, pass.text); }
+                        }
+                        Muted { text: "密码"; }
+                        HorizontalLayout {
+                            spacing: 6px;
+                            pass := AppTextField {
+                                horizontal-stretch: 1;
+                                enabled: !locked && !Ctl.use-cookies;
+                                placeholder: "密码";
+                                password: !reveal.on;
+                                text: Ctl.password;
+                                edited(t) => { Ctl.set-account(user.text, t); }
+                            }
+                            reveal := IconButton {
+                                property <bool> on;
+                                y: 1px;
+                                glyph: self.on ? Icons.eye-off : Icons.eye;
+                                clicked => { self.on = !self.on; }
+                            }
+                        }
+                    }
+                }
+                // ---------- 运行
+                if Ctl.section == "run": Card {
+                    title: "运行";
+                    icon: Icons.play;
+                    SettingRow {
+                        label: "重试间隔";
+                        hint: "任务失败或章节未开放时，等待多少秒后重试";
+                        SpinBox {
+                            enabled: !locked;
+                            minimum: 0;
+                            maximum: 60;
+                            step: 0.5;
+                            decimals: 1;
+                            suffix: "秒";
+                            value: Ctl.retry-interval;
+                            changed(v) => { Ctl.set-retry-interval(v); }
+                        }
+                    }
+                    Divider { }
+                    SettingRow {
+                        label: "关闭窗口时";
+                        hint: "后台运行：程序留在系统托盘，任务继续进行，点击托盘图标重新打开，右键菜单可退出";
+                        Segmented {
+                            model: [{ value: "ask", label: "每次询问" }, { value: "tray", label: "后台运行" }, { value: "quit", label: "直接退出" }];
+                            current: Ctl.close-action;
+                            picked(v) => { Ctl.set-close-action(v); }
+                        }
+                    }
+                    Divider { }
+                    SettingRow {
+                        label: "运行结束时提醒";
+                        hint: "任务完成或退出时提醒：窗口在后台时用托盘通知，否则闪烁任务栏按钮";
+                        AppSwitch {
+                            checked: Ctl.alert-on-finish;
+                            toggled(v) => { Ctl.set-pref("ui/alertOnFinish", v ? "true" : "false"); }
+                        }
+                    }
+                }
+                // ---------- 章节学习次数
+                if Ctl.section == "count": Card {
+                    title: "章节学习次数";
+                    subtitle: "完成所选课程的任务点后，继续轮询章节增加学习次数";
+                    icon: Icons.repeat;
+                    SettingRow {
+                        label: "完成课程后增加章节学习次数";
+                        AppSwitch {
+                            enabled: !locked;
+                            checked: Ctl.add-learning-count;
+                            toggled(v) => { Ctl.set-learning(v, Ctl.target-count); }
+                        }
+                    }
+                    SettingRow {
+                        label: "目标总次数";
+                        opacity: Ctl.add-learning-count ? 1 : 0.5;
+                        SpinBox {
+                            enabled: !locked && Ctl.add-learning-count;
+                            minimum: 1;
+                            maximum: 10000;
+                            step: 10;
+                            value: Ctl.target-count;
+                            changed(v) => { Ctl.set-learning(Ctl.add-learning-count, round(v)); }
+                        }
+                    }
+                }
+                // ---------- config.ini groups (schema)
+                if Ctl.fields.length > 0: Card {
+                    spacing: 12px;
+                    for f in Ctl.fields: FieldRow {
+                        f: f;
+                        locked: root.locked;
+                    }
+                }
+                // ---------- 外观与动画
+                if Ctl.section == "look": Card {
+                    title: "外观与动画";
+                    icon: Icons.palette;
+                    SettingRow {
+                        label: "主题";
+                        Segmented {
+                            model: [{ value: "system", label: "跟随系统" }, { value: "light", label: "浅色" }, { value: "dark", label: "深色" }];
+                            current: Ctl.theme-mode;
+                            picked(v) => { Ctl.set-pref("ui/theme", v); }
+                        }
+                    }
+                    Divider { }
+                    SettingRow {
+                        label: "界面动画";
+                        hint: "页面切换、卡片和列表的过渡动画。关闭后立即切换";
+                        AppSwitch {
+                            checked: Ctl.animations;
+                            toggled(v) => { Ctl.set-pref("ui/animations", v ? "true" : "false"); }
+                        }
+                    }
+                    Divider { }
+                    SettingRow {
+                        label: "启动动画";
+                        hint: "启动时显示启动画面。关闭后加载完成直接进入主界面（下次启动生效）";
+                        AppSwitch {
+                            checked: Ctl.splash;
+                            toggled(v) => { Ctl.set-pref("ui/splash", v ? "true" : "false"); }
+                        }
+                    }
+                }
+                // ---------- 数据与隐私
+                if Ctl.section == "data": Card {
+                    title: "数据与隐私";
+                    subtitle: "配置、cookies 和日志位于 %APPDATA%\\ChaoxingDesktop";
+                    icon: Icons.shield;
+                    SettingRow {
+                        label: "配置目录";
+                        hint: "放入 cookies.txt、查看运行日志";
+                        AppButton { text: "打开"; glyph: Icons.folder; clicked => { Ctl.open-data-dir(); } }
+                    }
+                    Divider { }
+                    SettingRow {
+                        label: "配置文件";
+                        hint: "用默认编辑器打开 config.ini 修改全部配置项；改完后点“重新载入”生效";
+                        HorizontalLayout {
+                            spacing: 8px;
+                            AppButton { text: "编辑配置文件"; glyph: Icons.edit; clicked => { Ctl.open-config(); } }
+                            AppButton { text: "重新载入"; glyph: Icons.refresh; enabled: !locked; clicked => { Ctl.reload-config(); } }
+                        }
+                    }
+                    Divider { }
+                    SettingRow {
+                        label: "运行日志";
+                        hint: "当前占用 " + Ctl.log-size + "。日志可能包含课程和章节名称";
+                        AppButton { text: "清除日志"; glyph: Icons.delete; clicked => { Ctl.clear-logs(); } }
+                    }
+                    Divider { }
+                    SettingRow {
+                        label: "账号数据";
+                        hint: "清除保存的账号、密码和 cookies。在公共电脑上使用后建议清除";
+                        AppButton { text: "清除账号数据"; glyph: Icons.delete; kind: "danger"; enabled: !locked; clicked => { Ctl.clear-account(); } }
+                    }
+                    Divider { }
+                    SettingRow {
+                        label: "恢复默认设置";
+                        hint: "把运行参数恢复为默认值，账号信息保留";
+                        AppButton { text: "恢复默认"; glyph: Icons.refresh; enabled: !locked; clicked => { Ctl.reset-defaults(); } }
+                    }
+                    Divider { }
+                    SettingRow {
+                        label: "匿名使用统计";
+                        hint: "只统计数字（各类任务成功 / 失败次数和耗时、错误类型、启动时间和内存、版本），不含账号、课程、题目和日志。"
+                            + (Ctl.telemetry-uploads ? "关闭后立即停止上传，并删除本机还没发送的数据" : "这个版本只保存在本机；关闭后删除本机统计");
+                        AppSwitch {
+                            checked: Ctl.telemetry;
+                            toggled(v) => { Ctl.set-telemetry(v); }
+                        }
+                    }
+                    Divider { }
+                    SettingRow {
+                        label: "反馈问题";
+                        hint: "把匿名统计整理好，打开 GitHub 的反馈页面，由你确认后提交";
+                        AppButton { text: "预览并反馈"; clicked => { Ctl.feedback(); } }
+                    }
+                }
+                // ---------- 关于
+                if Ctl.section == "about": Card {
+                    title: "关于";
+                    icon: Icons.info;
+                    HorizontalLayout {
+                        spacing: 12px;
+                        Image {
+                            source: @image-url("assets/icon256.png");
+                            width: 40px;
+                            height: 40px;
+                        }
+                        VerticalLayout {
+                            alignment: center;
+                            spacing: 2px;
+                            Label {
+                                text: "学习通 PLUS  v" + Ctl.version;
+                                font-size: 14px;
+                                font-weight: 600;
+                            }
+                            Muted { text: "基于开源项目 Samueli924/chaoxing，遵循 GPL-3.0 协议，禁止用于盈利。"; }
+                        }
+                    }
+                    Divider { }
+                    SettingRow {
+                        label: "软件更新";
+                        hint: Ctl.update-text;
+                        AppButton {
+                            text: Ctl.update-state == "available" || Ctl.update-state == "ready" || Ctl.update-state == "downloading" ? "查看更新" : "检查更新";
+                            glyph: Icons.download;
+                            enabled: Ctl.update-state != "checking";
+                            clicked => {
+                                if (Ctl.update-state == "available" || Ctl.update-state == "ready" || Ctl.update-state == "downloading") {
+                                    root.update-requested();
+                                } else {
+                                    Ctl.check-update();
+                                }
+                            }
+                        }
+                    }
+                    SettingRow {
+                        label: "启动时自动检查更新";
+                        AppSwitch {
+                            checked: Ctl.update-auto;
+                            toggled(v) => { Ctl.set-update-auto(v); }
+                        }
+                    }
+                    Divider { }
+                    HorizontalLayout {
+                        spacing: 8px;
+                        alignment: start;
+                        AppButton { text: "项目主页"; glyph: Icons.link; clicked => { Ctl.open-url("https://github.com/Kerxs/XueXiTong-Plus"); } }
+                        AppButton { text: "原仓库"; glyph: Icons.link; clicked => { Ctl.open-url("https://github.com/Samueli924/chaoxing"); } }
+                        AppButton { text: "重新查看开始引导"; glyph: Icons.repeat; enabled: !locked; clicked => { root.guide-requested(); } }
+                    }
+                }
+            }
+        }
+    }
+}

@@ -329,7 +329,7 @@ private fun requestFreshPreview(ctx: android.content.Context) {
     val now = System.currentTimeMillis()
     if (now - lastPreviewRefresh < 90_000) return
     lastPreviewRefresh = now
-    runCatching { java.io.File(PythonBridge.dataDir(ctx), "preview_refresh.flag").writeText("refresh") }
+    runCatching { java.io.File(TaskBridge.dataDir(ctx), "preview_refresh.flag").writeText("refresh") }
 }
 
 /** "‹ 2/4 ›" — steps through the videos being watched / the recent quizzes. */

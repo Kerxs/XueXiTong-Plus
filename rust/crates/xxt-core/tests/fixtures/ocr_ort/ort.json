@@ -1,0 +1,394 @@
+{
+ "s119.png": {
+  "sha256": "0d8f99748765ecb4e3293462584b03c3d8e48f8696c34e3785dd700af5e9dc5b",
+  "steps": 23,
+  "argmax_head": [
+   0,
+   0,
+   0,
+   6612,
+   0,
+   0,
+   0,
+   7198
+  ]
+ },
+ "s123.png": {
+  "sha256": "b4fd7abf0cbdb4171f7f29455057495a2a6489e9707b105975d7d504a83df9b9",
+  "steps": 23,
+  "argmax_head": [
+   0,
+   0,
+   0,
+   0,
+   3466,
+   0,
+   0,
+   0
+  ]
+ },
+ "s134.png": {
+  "sha256": "65c8de215dbf0c8e88face987650bd2663b4eebd9734b733e348a8c83530f5ef",
+  "steps": 26,
+  "argmax_head": [
+   0,
+   0,
+   0,
+   5961,
+   0,
+   0,
+   0,
+   0
+  ]
+ },
+ "s169.png": {
+  "sha256": "668caf62b85e423fe31fb886a5152ec537e659d75c950150b44c1b908bf9d6b2",
+  "steps": 23,
+  "argmax_head": [
+   0,
+   0,
+   0,
+   0,
+   0,
+   687,
+   0,
+   0
+  ]
+ },
+ "s186.png": {
+  "sha256": "762b5056791714e0157a61570b48ac4a9c7cf97c3b3c43ede581195f03aba816",
+  "steps": 23,
+  "argmax_head": [
+   0,
+   0,
+   0,
+   2663,
+   0,
+   0,
+   0,
+   3072
+  ]
+ },
+ "s196.png": {
+  "sha256": "54c8b40ed4973d9b0d99a04af5e6d74eba5624b50746f9c3b055460d8d92fabb",
+  "steps": 15,
+  "argmax_head": [
+   0,
+   0,
+   6612,
+   0,
+   0,
+   0,
+   0,
+   821
+  ]
+ },
+ "s216.png": {
+  "sha256": "394c59c0aad67cde82f0b11f231f533d2778be090f637f342356b7d47cdd32a5",
+  "steps": 24,
+  "argmax_head": [
+   0,
+   0,
+   0,
+   0,
+   7284,
+   0,
+   0,
+   0
+  ]
+ },
+ "s223.png": {
+  "sha256": "8a926953e0ae3d4d6c3e4b22e4affd20e41df5618261a27a7822c35af5833cb9",
+  "steps": 23,
+  "argmax_head": [
+   0,
+   0,
+   0,
+   0,
+   6977,
+   0,
+   0,
+   0
+  ]
+ },
+ "s239.png": {
+  "sha256": "e1548604b1a83ced7e8a04b2f119be5767061095d2dd559a9df0ac61e5ab9fc5",
+  "steps": 23,
+  "argmax_head": [
+   0,
+   0,
+   0,
+   806,
+   0,
+   0,
+   0,
+   0
+  ]
+ },
+ "s241.png": {
+  "sha256": "8d18d778e48a3fdb2e11666890ee42378d730695ccc5cdb85db3c60c5e47e77f",
+  "steps": 15,
+  "argmax_head": [
+   0,
+   0,
+   0,
+   0,
+   4617,
+   0,
+   0,
+   821
+  ]
+ },
+ "s244.png": {
+  "sha256": "f061d51832ff3a9af6ac17f7d24e7faa74cdbd41e789049858acfecc29116fba",
+  "steps": 26,
+  "argmax_head": [
+   0,
+   0,
+   0,
+   6979,
+   0,
+   0,
+   0,
+   0
+  ]
+ },
+ "s248.png": {
+  "sha256": "ed71f545e2cfe17ccb359a9b940de034c215736d74d1545af7962e3600c623d0",
+  "steps": 26,
+  "argmax_head": [
+   0,
+   0,
+   0,
+   0,
+   5046,
+   0,
+   0,
+   6257
+  ]
+ },
+ "s250.png": {
+  "sha256": "70d5664e23f6f587c12724d4c28959d33ee5d16e9c44d3f64bd6261c6c9ed698",
+  "steps": 26,
+  "argmax_head": [
+   0,
+   0,
+   0,
+   0,
+   7136,
+   0,
+   0,
+   0
+  ]
+ },
+ "s292.png": {
+  "sha256": "ad51e9b17aa8cd0390559051634757a1f2e68c61d3222732251d26f2171b1d81",
+  "steps": 24,
+  "argmax_head": [
+   0,
+   0,
+   0,
+   0,
+   7262,
+   0,
+   0,
+   6977
+  ]
+ },
+ "s356.png": {
+  "sha256": "6b9ee4333fdd890227a06286b1f246e0c1ebcae7d51adf4a6c40127d2aa83a67",
+  "steps": 23,
+  "argmax_head": [
+   0,
+   0,
+   0,
+   0,
+   1066,
+   0,
+   0,
+   0
+  ]
+ },
+ "s357.png": {
+  "sha256": "1967e347e8018147d13d2c2f28f795f593291dc0facd315e32cea80ccc5efe25",
+  "steps": 24,
+  "argmax_head": [
+   0,
+   0,
+   0,
+   0,
+   78,
+   0,
+   0,
+   0
+  ]
+ },
+ "s360.png": {
+  "sha256": "34f2a82f2dfddb7ee9663657c8a211b1b7c78b213ca3ac76d07fe406b73c9019",
+  "steps": 24,
+  "argmax_head": [
+   0,
+   0,
+   0,
+   8119,
+   0,
+   0,
+   0,
+   0
+  ]
+ },
+ "s387.png": {
+  "sha256": "3d2dc76eccebf672554c328f0713d8381ff11577bf32f2f5eb0d293564770c7c",
+  "steps": 26,
+  "argmax_head": [
+   0,
+   0,
+   0,
+   8119,
+   0,
+   0,
+   0,
+   0
+  ]
+ },
+ "s412.png": {
+  "sha256": "0de93792805931dc630eb5b5e68359e3c53fa6018fabe38c37a4d3082f8cb40e",
+  "steps": 23,
+  "argmax_head": [
+   0,
+   0,
+   0,
+   0,
+   2663,
+   0,
+   0,
+   0
+  ]
+ },
+ "s419.png": {
+  "sha256": "0041c021a8b8f6f2575960dbe6e04b573e3f09591e7afa98483acd8018aafbaa",
+  "steps": 15,
+  "argmax_head": [
+   0,
+   0,
+   0,
+   0,
+   6216,
+   0,
+   0,
+   0
+  ]
+ },
+ "s422.png": {
+  "sha256": "ac6cf3eb8cf958e8a0a6fd9f1a68f7091742661a63a25f50cffa9e2dbb699fe2",
+  "steps": 26,
+  "argmax_head": [
+   0,
+   0,
+   0,
+   4771,
+   0,
+   0,
+   6672,
+   0
+  ]
+ },
+ "s426.png": {
+  "sha256": "5cfdc54a3de61c9965d3fad973ae094b8f48bc253a180e27ebbd93c6a98c3fe4",
+  "steps": 24,
+  "argmax_head": [
+   0,
+   0,
+   0,
+   78,
+   0,
+   0,
+   0,
+   0
+  ]
+ },
+ "s428.png": {
+  "sha256": "dc104eb81ed2cbed2caada63b5a9bb425ab4598dd3299a3f0590afb39b1e846b",
+  "steps": 23,
+  "argmax_head": [
+   0,
+   0,
+   0,
+   357,
+   0,
+   0,
+   4730,
+   0
+  ]
+ },
+ "s438.png": {
+  "sha256": "a4a02e21450b72458f71972da5feba90873b0651c3db8c80d955c4c1aba8a9ce",
+  "steps": 24,
+  "argmax_head": [
+   0,
+   0,
+   0,
+   3930,
+   0,
+   0,
+   0,
+   8119
+  ]
+ },
+ "s453.png": {
+  "sha256": "4bc94c8dc7039dc98ab0ffd7b300160e2ead2787b1d4ada362afdbd4ef5c0f09",
+  "steps": 24,
+  "argmax_head": [
+   0,
+   0,
+   0,
+   0,
+   1066,
+   0,
+   0,
+   0
+  ]
+ },
+ "s454.png": {
+  "sha256": "90baa04f03bbaa9b15112df3cef79edc996de86b0842417ebeccfe1812028a19",
+  "steps": 23,
+  "argmax_head": [
+   0,
+   0,
+   0,
+   7405,
+   0,
+   0,
+   0,
+   3466
+  ]
+ },
+ "s456.png": {
+  "sha256": "e5f3c4dbc00d6a7ff7086f9740895a853a9f12346658c010f91396ef3b487d5d",
+  "steps": 26,
+  "argmax_head": [
+   0,
+   0,
+   0,
+   0,
+   747,
+   0,
+   0,
+   0
+  ]
+ },
+ "s487.png": {
+  "sha256": "0fb0683c5d4ea74fda7a2dd568def90fe1a385970b77418be368427d6761d7fd",
+  "steps": 15,
+  "argmax_head": [
+   0,
+   0,
+   6672,
+   0,
+   0,
+   0,
+   0,
+   6977
+  ]
+ }
+}

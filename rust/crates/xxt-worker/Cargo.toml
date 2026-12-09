@@ -1,0 +1,21 @@
+[package]
+name = "xxt-worker"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[lib]
+path = "src/lib.rs"
+
+[[bin]]
+name = "chaoxing-worker"
+path = "src/main.rs"
+
+[dependencies]
+xxt-core = { workspace = true, features = ["ocr"] }
+serde_json.workspace = true
+parking_lot.workspace = true
+
+[lints]
+workspace = true

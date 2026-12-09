@@ -1,0 +1,450 @@
+{
+ "ratio": [
+  [
+   "中华人民共和国",
+   "中华民国",
+   0.7272727272727273
+  ],
+  [
+   "abcd",
+   "abce",
+   0.75
+  ],
+  [
+   "骨干结构",
+   "⻣干结构",
+   0.75
+  ],
+  [
+   "",
+   "x",
+   0.0
+  ],
+  [
+   "马克思主义基本原理",
+   "马克思主义原理概论",
+   0.7777777777777778
+  ],
+  [
+   "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaab",
+   "baaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   0.00390625
+  ],
+  [
+   "正确",
+   "错误",
+   0.0
+  ],
+  [
+   "社会主义核心价值观",
+   "社会主义核心价值体系",
+   0.8421052631578947
+  ],
+  [
+   "ＡＢＣ１２３",
+   "abc123",
+   0.0
+  ]
+ ],
+ "best": [
+  [
+   "马克思主义",
+   "A"
+  ],
+  [
+   "毛泽东",
+   "B"
+  ],
+  [
+   "邓小平理论体系",
+   "C"
+  ],
+  [
+   "三个代表重要思想",
+   ""
+  ],
+  [
+   "科学发展观",
+   ""
+  ],
+  [
+   "A",
+   ""
+  ],
+  [
+   "⻢克思主义",
+   "A"
+  ]
+ ],
+ "options": [
+  "A. 马克思主义",
+  "B. 毛泽东思想",
+  "C、邓小平理论",
+  "D 三个代表"
+ ],
+ "normalize_text": [
+  [
+   "A. 骨干（结构）",
+   "骨干结构"
+  ],
+  [
+   "  B、Hello World!  ",
+   "b、helloworld"
+  ],
+  [
+   "⻣干",
+   "骨干"
+  ],
+  [
+   "Ｆｕｌｌ　ｗｉｄｔｈ",
+   "ullwidth"
+  ],
+  [
+   "c) 选项【一】",
+   "选项一"
+  ]
+ ],
+ "normalize_chars": [
+  [
+   "A. 骨干（结构）",
+   "A. 骨干(结构)"
+  ],
+  [
+   "  B、Hello World!  ",
+   "  B、Hello World!  "
+  ],
+  [
+   "⻣干",
+   "骨干"
+  ],
+  [
+   "Ｆｕｌｌ　ｗｉｄｔｈ",
+   "Full width"
+  ],
+  [
+   "c) 选项【一】",
+   "c) 选项【一】"
+  ]
+ ],
+ "subseq": [
+  [
+   "马克思",
+   "A. 马克思主义",
+   true
+  ],
+  [
+   "马克思",
+   "B. 毛泽东思想",
+   false
+  ],
+  [
+   "马克思",
+   "C、邓小平理论",
+   false
+  ],
+  [
+   "马克思",
+   "D 三个代表",
+   false
+  ],
+  [
+   "马克思",
+   "骨干结构",
+   false
+  ],
+  [
+   "毛思想",
+   "A. 马克思主义",
+   false
+  ],
+  [
+   "毛思想",
+   "B. 毛泽东思想",
+   true
+  ],
+  [
+   "毛思想",
+   "C、邓小平理论",
+   false
+  ],
+  [
+   "毛思想",
+   "D 三个代表",
+   false
+  ],
+  [
+   "毛思想",
+   "骨干结构",
+   false
+  ],
+  [
+   "xyz",
+   "A. 马克思主义",
+   false
+  ],
+  [
+   "xyz",
+   "B. 毛泽东思想",
+   false
+  ],
+  [
+   "xyz",
+   "C、邓小平理论",
+   false
+  ],
+  [
+   "xyz",
+   "D 三个代表",
+   false
+  ],
+  [
+   "xyz",
+   "骨干结构",
+   false
+  ],
+  [
+   "⻣干",
+   "A. 马克思主义",
+   false
+  ],
+  [
+   "⻣干",
+   "B. 毛泽东思想",
+   false
+  ],
+  [
+   "⻣干",
+   "C、邓小平理论",
+   false
+  ],
+  [
+   "⻣干",
+   "D 三个代表",
+   false
+  ],
+  [
+   "⻣干",
+   "骨干结构",
+   true
+  ]
+ ],
+ "cut": [
+  [
+   "A,B,C",
+   [
+    "A",
+    "B",
+    "C"
+   ]
+  ],
+  [
+   "A\nB",
+   [
+    "A",
+    "B"
+   ]
+  ],
+  [
+   "甲、乙、丙",
+   [
+    "甲",
+    "乙",
+    "丙"
+   ]
+  ],
+  [
+   "single",
+   [
+    "single"
+   ]
+  ],
+  [
+   "  ",
+   null
+  ],
+  [
+   "a|b#c",
+   [
+    "a",
+    "b#c"
+   ]
+  ],
+  [
+   "x - y",
+   [
+    "x",
+    "y"
+   ]
+  ],
+  [
+   "1.5",
+   [
+    "1",
+    "5"
+   ]
+  ]
+ ],
+ "clean": [
+  [
+   "A. 马克思主义",
+   [
+    "马克思主义"
+   ]
+  ],
+  [
+   "B",
+   [
+    "B"
+   ]
+  ],
+  [
+   "c、答案。",
+   [
+    "答案"
+   ]
+  ],
+  [
+   "Hello, world!",
+   [
+    "ello world"
+   ]
+  ]
+ ],
+ "check": [
+  [
+   "A",
+   "single",
+   true
+  ],
+  [
+   "A\nB",
+   "single",
+   false
+  ],
+  [
+   "对",
+   "single",
+   false
+  ],
+  [
+   "A,B",
+   "multiple",
+   true
+  ],
+  [
+   "正确",
+   "judgement",
+   true
+  ],
+  [
+   "nope",
+   "judgement",
+   true
+  ],
+  [
+   "maybe",
+   "judgement",
+   false
+  ],
+  [
+   "",
+   "completion",
+   false
+  ],
+  [
+   "x",
+   "shortanswer",
+   true
+  ]
+ ],
+ "norm_answer": [
+  [
+   "对",
+   "TRUE"
+  ],
+  [
+   " a b ",
+   "AB"
+  ],
+  [
+   "A、马克思。",
+   "马克思"
+  ],
+  [
+   "x",
+   "FALSE"
+  ],
+  [
+   "√",
+   "TRUE"
+  ],
+  [
+   "ABC",
+   "ABC"
+  ]
+ ],
+ "record_list": [
+  [
+   1,
+   80.0
+  ],
+  [
+   2,
+   100.0
+  ]
+ ],
+ "record_list_html": "<span class=\"viewNum\">第1次</span><span class=\"viewScore\">80分</span><span class=\"viewNum\">第2次</span><span class=\"viewScore\">100.0分</span>",
+ "detail": [
+  [
+   "<div class=\"TiMu newTiMu ans-cc singleQuesId\" data=\"406802986\" id=\"question406802986\"> <div class=\"Zy_TItle clearfix\">\n<i class=\"fl\">1</i> <div class=\"clearfix font-cxsecret fontLabel qtContent\"><span class=\"newZy_TItle\">【单选题】</span>()是高雅文化的基础。</div> </div>\n<div class=\"newAnswerBx\"> <div class=\"myAnswerBx marBot16\"> <div class=\"myAnswer\"> <span class=\"answerFont fl\">我的答案：</span>\n<div class=\"fl answerCon\"> C </div> <p class=\"clear\"></p> </div> <div class=\"answerScore\"> <div class=\"CorrectOrNot fl\">\n<span class=\"marking_dui\"></span> </div> <div class=\"fr newAnswerScore\"><span class=\"scoreNum\">25.0</span>分</div> </div> </div></div> </div>",
+   [
+    {
+     "id": "406802986",
+     "title": "()是高雅文化的基础。",
+     "type_label": "【单选题】",
+     "my_answer": "C",
+     "correct_answer": "",
+     "correct": true,
+     "parse_ok": true
+    }
+   ]
+  ],
+  [
+   "<div class=\"TiMu newTiMu ans-cc singleQuesId\" data=\"406802987\" id=\"question406802986\"> <div class=\"Zy_TItle clearfix\">\n<i class=\"fl\">1</i> <div class=\"clearfix font-cxsecret fontLabel qtContent\"><span class=\"newZy_TItle\">【单选题】</span>()是高雅文化的基础。</div> </div>\n<div class=\"newAnswerBx\"> <div class=\"myAnswerBx marBot16\"> <div class=\"myAnswer\"> <span class=\"answerFont fl\">我的答案：</span>\n<div class=\"fl answerCon\"> A </div> <p class=\"clear\"></p> </div> <div class=\"answerScore\"> <div class=\"CorrectOrNot fl\">\n<span class=\"marking_cuo\"></span> </div> <div class=\"fr newAnswerScore\"><span class=\"scoreNum\">25.0</span>分</div> </div> </div></div> </div>",
+   [
+    {
+     "id": "406802987",
+     "title": "()是高雅文化的基础。",
+     "type_label": "【单选题】",
+     "my_answer": "A",
+     "correct_answer": "",
+     "correct": false,
+     "parse_ok": true
+    }
+   ]
+  ],
+  [
+   "<div class=\"TiMu newTiMu singleQuesId\" data=\"7\"><div class=\"Zy_TItle\"><span class=\"newZy_TItle\">【判断题】</span>地球是 <b>圆</b> 的</div><span>我的答案：</span><span class=\"x\">对</span><span>正确答案：</span><span>错</span></div><div class=\"TiMu singleQuesId\" data=\"8\"><p>nothing</p></div>",
+   [
+    {
+     "id": "7",
+     "title": "地球是 圆 的",
+     "type_label": "【判断题】",
+     "my_answer": "对",
+     "correct_answer": "错",
+     "correct": null,
+     "parse_ok": true
+    },
+    {
+     "id": "8",
+     "title": "",
+     "type_label": "",
+     "my_answer": "",
+     "correct_answer": "",
+     "correct": null,
+     "parse_ok": false
+    }
+   ]
+  ]
+ ]
+}

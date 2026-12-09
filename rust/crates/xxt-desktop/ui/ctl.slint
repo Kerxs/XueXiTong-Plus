@@ -1,0 +1,323 @@
+// Everything the Rust side (src/controller.rs) shows and handles: one global, like the QML
+// `controller` object.
+
+import { Choice } from "widgets.slint";
+
+export struct TaskItem {
+    name: string,
+    // running | done | pending | failed | stopped
+    status: string,
+    percent: int,
+    done: string,
+    total: string,
+}
+
+export struct LogLine {
+    level: string,
+    time: string,
+    message: string,
+}
+
+export struct CourseItem {
+    id: string,
+    clazz: string,
+    title: string,
+    teacher: string,
+    picked: bool,
+}
+
+export struct ManualItem {
+    course: string,
+    chapter: string,
+    kind: string,
+    name: string,
+}
+
+export struct QuestionItem {
+    index: int,
+    qtype: string,
+    title: string,
+    options: string,
+    answer: string,
+    // cover | random
+    source: string,
+    // tiku | ai
+    origin: string,
+}
+
+export struct VideoItem {
+    title: string,
+    percent: int,
+    progress: string,
+    message: string,
+}
+
+export struct MenuEntry {
+    id: string,
+    title: string,
+    icon: string,
+    heading: bool,
+}
+
+export struct SettingField {
+    id: string,
+    // switch | text | secret | number | percent | choice | providers | heading | aiprovider |
+    // modelpicker | aitest | backupproviders | more | localmodels
+    kind: string,
+    label: string,
+    hint: string,
+    value: string,
+    value-label: string,
+    options: [Choice],
+    minimum: float,
+    maximum: float,
+    step: float,
+    decimals: int,
+    suffix: string,
+    on: bool,
+    number: float,
+}
+
+export struct ProviderPick {
+    value: string,
+    label: string,
+    hint: string,
+    // order number when picked (1, 2 …), 0 = not picked
+    order: int,
+}
+
+export struct BackupItem {
+    name: string,
+    model: string,
+    problem: string,
+}
+
+export struct CloudProvider {
+    id: string,
+    name: string,
+    endpoint: string,
+    region: string,
+    custom: bool,
+}
+
+export global Ctl {
+    // ---- run state
+    in property <bool> running;
+    in property <bool> paused;
+    in property <string> status: "就绪";
+    in property <string> status-kind: "idle";
+    in property <string> account-text;
+    in property <bool> account-configured: true;
+    in property <string> current-course;
+    in property <string> current-chapter;
+    in property <int> completed-count;
+    in property <string> elapsed;
+    in property <[TaskItem]> tasks;
+    in property <[LogLine]> logs;
+    in property <int> log-errors;
+    in property <string> footer-hint;
+
+    // ---- basic params
+    in property <string> course-list;
+    in property <string> course-names;
+    in property <bool> course-names-error;
+    in property <string> detect-state;
+    in property <int> jobs: 4;
+    in property <string> notopen-action: "retry";
+    callback set-course-list(string);
+    callback detect-courses();
+    callback set-jobs(int);
+    callback set-notopen(string);
+
+    callback start();
+    callback stop();
+    callback pause();
+    callback resume();
+
+    // ---- visual panel
+    in property <string> preview-mode: "single";
+    in property <[VideoItem]> videos;
+    in property <int> video-index;
+    in property <string> work-title;
+    in property <string> work-phase;
+    in property <string> work-status;
+    in property <int> work-cover;
+    in property <[QuestionItem]> work-questions;
+    in property <int> work-index;
+    in property <int> work-count;
+    in property <bool> showing-work;
+    callback set-preview-mode(string);
+    callback pick-video(int);
+    callback pick-work(int);
+    callback show-panel(bool);
+    // where the video picture goes (logical px, window coordinates); the WebView follows it
+    callback video-area(length, length, length, length, bool);
+
+    // ---- settings
+    in property <[MenuEntry]> menu;
+    in-out property <string> section: "account";
+    in property <[SettingField]> fields;
+    in property <bool> more-open;
+    callback pick-section(string);
+    callback field-changed(string, string);
+    callback toggle-more();
+    in property <string> username;
+    in property <string> password;
+    in property <bool> use-cookies;
+    in property <bool> has-cookies;
+    callback set-account(string, string);
+    callback set-use-cookies(bool);
+    in property <float> retry-interval: 5;
+    callback set-retry-interval(float);
+    in property <string> close-action: "ask";
+    callback set-close-action(string);
+    in property <bool> alert-on-finish: true;
+    in property <bool> add-learning-count;
+    in property <int> target-count: 100;
+    callback set-learning(bool, int);
+    in property <string> theme-mode: "system";
+    in property <bool> animations: true;
+    in property <bool> splash: true;
+    callback set-pref(string, string);
+    in property <string> log-size;
+    in property <bool> telemetry: true;
+    in property <bool> telemetry-uploads;
+    callback set-telemetry(bool);
+    callback open-data-dir();
+    callback open-config();
+    callback reload-config();
+    callback clear-logs();
+    callback clear-account();
+    callback reset-defaults();
+    callback feedback();
+    in property <string> version;
+    in property <string> update-state;
+    in property <string> update-text;
+    in property <string> update-version;
+    in property <string> update-notes;
+    in property <float> update-progress;
+    in property <bool> update-auto: true;
+    callback check-update();
+    callback show-update();
+    callback install-update();
+    callback set-update-auto(bool);
+    callback open-url(string);
+    callback restart-guide();
+
+    // AI 服务商 rows
+    in property <string> provider-name;
+    in property <string> console-url;
+    in property <[string]> models;
+    in property <string> models-status;
+    in property <string> test-status;
+    in property <string> test-kind;
+    in property <[ProviderPick]> provider-picks;
+    in property <[BackupItem]> backups;
+    in property <string> local-status;
+    callback toggle-provider(string);
+    callback set-answer-mode(string);
+    callback pick-model(string);
+    callback refresh-models();
+    callback test-ai();
+    callback detect-local();
+    callback backup-action(string, int);
+
+    // provider picker (服务商 二级菜单)
+    in property <bool> picker-open;
+    in property <string> picker-region: "cn";
+    in property <[CloudProvider]> picker-items;
+    in property <bool> picker-for-backup;
+    in property <string> custom-problem;
+    callback open-picker(bool);
+    callback close-picker();
+    callback picker-region-changed(string);
+    callback picker-choose(string);
+    callback add-custom(string, string);
+    callback remove-custom(string);
+
+    // backup editor
+    in property <bool> backup-open;
+    in property <int> backup-index;
+    in property <string> backup-endpoint;
+    in property <string> backup-provider;
+    in property <string> backup-key;
+    in property <string> backup-model;
+    in property <string> backup-problem;
+    callback backup-save(string, string, string);
+    callback backup-cancel();
+
+    // ---- dialogs
+    in property <bool> courses-open;
+    in property <[CourseItem]> courses;
+    in property <string> courses-hint;
+    // true: 识别课程 (fills 课程 ID); false: the running task waits for a choice
+    in property <bool> courses-select;
+    in property <int> courses-picked;
+    callback toggle-course(int);
+    callback courses-all(bool);
+    callback courses-done(bool);
+
+    in property <bool> prompt-open;
+    in property <string> prompt-text;
+    in property <int> prompt-countdown;
+    callback prompt-answer(string);
+
+    in property <bool> manual-open;
+    in property <[ManualItem]> manual-items;
+    in property <int> manual-countdown;
+    callback manual-close();
+
+    in property <bool> close-open;
+    callback close-choice(string, bool);
+
+    in property <bool> update-open;
+    callback update-close();
+
+    in property <bool> confirm-open;
+    in property <string> confirm-title;
+    in property <string> confirm-text;
+    in property <string> confirm-button;
+    in property <bool> confirm-danger;
+    callback confirm(bool);
+
+    in property <bool> feedback-open;
+    in property <string> feedback-text;
+    callback feedback-send(bool);
+
+    in property <string> toast;
+
+    // ---- first-run guide
+    in property <bool> guide-open;
+    in property <[string]> guide-steps;
+    in property <int> guide-index;
+    // welcome | account | auto | advanced | telemetry | start
+    in property <string> guide-step: "welcome";
+    in property <[SettingField]> guide-fields;
+    in property <bool> guide-account-skipped;
+    in property <bool> guide-can-next: true;
+    in property <string> data-dir-text;
+    callback guide-later();
+    in property <bool> guide-new-only;
+    in property <string> disclaimer;
+    in property <bool> need-disclaimer;
+    in property <int> typed-count;
+    in property <int> target-count-chars;
+    in property <bool> agreed;
+    in property <int> matched-count;
+    in property <string> guide-problem;
+    callback disclaimer-typed(string);
+    callback guide-next();
+    callback guide-back();
+    callback guide-skip();
+
+    // ---- window
+    in property <bool> maximized;
+    callback minimize();
+    callback toggle-maximize();
+    callback close-window();
+    callback drag-window();
+    // n | s | e | w | ne | nw | se | sw
+    callback resize-window(string);
+    in-out property <string> page: "run";
+    in property <bool> settings-alert;
+}

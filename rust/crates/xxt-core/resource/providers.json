@@ -1,0 +1,199 @@
+{
+ "providers": [
+  {
+   "id": "deepseek",
+   "name": "DeepSeek",
+   "region": "cn",
+   "endpoint": "https://api.deepseek.com/v1",
+   "hosts": [
+    "deepseek.com"
+   ],
+   "console": "https://platform.deepseek.com/api_keys"
+  },
+  {
+   "id": "dashscope",
+   "name": "通义千问（阿里云百炼）",
+   "region": "cn",
+   "endpoint": "https://dashscope.aliyuncs.com/compatible-mode/v1",
+   "hosts": [
+    "dashscope.aliyuncs.com",
+    "dashscope-intl.aliyuncs.com"
+   ],
+   "console": "https://bailian.console.aliyun.com/"
+  },
+  {
+   "id": "moonshot",
+   "name": "Kimi（月之暗面）",
+   "region": "cn",
+   "endpoint": "https://api.moonshot.cn/v1",
+   "hosts": [
+    "moonshot.cn",
+    "moonshot.ai"
+   ],
+   "console": "https://platform.moonshot.cn/console/api-keys"
+  },
+  {
+   "id": "zhipu",
+   "name": "智谱 GLM",
+   "region": "cn",
+   "endpoint": "https://open.bigmodel.cn/api/paas/v4",
+   "hosts": [
+    "bigmodel.cn"
+   ],
+   "console": "https://open.bigmodel.cn/usercenter/apikeys"
+  },
+  {
+   "id": "volcengine",
+   "name": "豆包（火山方舟）",
+   "region": "cn",
+   "endpoint": "https://ark.cn-beijing.volces.com/api/v3",
+   "hosts": [
+    "volces.com"
+   ],
+   "console": "https://console.volcengine.com/ark"
+  },
+  {
+   "id": "siliconflow",
+   "name": "硅基流动",
+   "region": "cn",
+   "endpoint": "https://api.siliconflow.cn/v1",
+   "hosts": [
+    "siliconflow.cn",
+    "siliconflow.com"
+   ],
+   "console": "https://cloud.siliconflow.cn/account/ak"
+  },
+  {
+   "id": "hunyuan",
+   "name": "腾讯混元",
+   "region": "cn",
+   "endpoint": "https://api.hunyuan.cloud.tencent.com/v1",
+   "hosts": [
+    "hunyuan.cloud.tencent.com"
+   ],
+   "console": "https://console.cloud.tencent.com/hunyuan/api-key"
+  },
+  {
+   "id": "qianfan",
+   "name": "百度千帆",
+   "region": "cn",
+   "endpoint": "https://qianfan.baidubce.com/v2",
+   "hosts": [
+    "baidubce.com"
+   ],
+   "console": "https://console.bce.baidu.com/qianfan/"
+  },
+  {
+   "id": "minimax",
+   "name": "MiniMax",
+   "region": "cn",
+   "endpoint": "https://api.minimaxi.com/v1",
+   "hosts": [
+    "minimaxi.com",
+    "minimax.chat",
+    "minimax.io"
+   ],
+   "console": "https://platform.minimaxi.com/"
+  },
+  {
+   "id": "stepfun",
+   "name": "阶跃星辰",
+   "region": "cn",
+   "endpoint": "https://api.stepfun.com/v1",
+   "hosts": [
+    "stepfun.com"
+   ],
+   "console": "https://platform.stepfun.com/"
+  },
+  {
+   "id": "modelscope",
+   "name": "魔搭 ModelScope",
+   "region": "cn",
+   "endpoint": "https://api-inference.modelscope.cn/v1",
+   "hosts": [
+    "modelscope.cn"
+   ],
+   "console": "https://modelscope.cn/my/myaccesstoken"
+  },
+  {
+   "id": "openai",
+   "name": "OpenAI",
+   "region": "intl",
+   "endpoint": "https://api.openai.com/v1",
+   "hosts": [
+    "openai.com"
+   ],
+   "console": "https://platform.openai.com/api-keys"
+  },
+  {
+   "id": "gemini",
+   "name": "Google Gemini",
+   "region": "intl",
+   "endpoint": "https://generativelanguage.googleapis.com/v1beta/openai",
+   "hosts": [
+    "generativelanguage.googleapis.com"
+   ],
+   "console": "https://aistudio.google.com/apikey"
+  },
+  {
+   "id": "anthropic",
+   "name": "Claude（Anthropic）",
+   "region": "intl",
+   "endpoint": "https://api.anthropic.com/v1",
+   "hosts": [
+    "anthropic.com"
+   ],
+   "console": "https://console.anthropic.com/settings/keys"
+  },
+  {
+   "id": "xai",
+   "name": "xAI Grok",
+   "region": "intl",
+   "endpoint": "https://api.x.ai/v1",
+   "hosts": [
+    "x.ai"
+   ],
+   "console": "https://console.x.ai/"
+  },
+  {
+   "id": "mistral",
+   "name": "Mistral",
+   "region": "intl",
+   "endpoint": "https://api.mistral.ai/v1",
+   "hosts": [
+    "mistral.ai"
+   ],
+   "console": "https://console.mistral.ai/api-keys"
+  },
+  {
+   "id": "groq",
+   "name": "Groq",
+   "region": "intl",
+   "endpoint": "https://api.groq.com/openai/v1",
+   "hosts": [
+    "groq.com"
+   ],
+   "console": "https://console.groq.com/keys"
+  },
+  {
+   "id": "openrouter",
+   "name": "OpenRouter",
+   "region": "intl",
+   "endpoint": "https://openrouter.ai/api/v1",
+   "hosts": [
+    "openrouter.ai"
+   ],
+   "console": "https://openrouter.ai/keys"
+  }
+ ],
+ "regions": [
+  {
+   "id": "cn",
+   "label": "国内服务"
+  },
+  {
+   "id": "intl",
+   "label": "海外服务（在国内通常需要代理）"
+  }
+ ]
+}

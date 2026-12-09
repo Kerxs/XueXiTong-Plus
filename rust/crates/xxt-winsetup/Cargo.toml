@@ -1,0 +1,26 @@
+[package]
+name = "xxt-winsetup"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+description = "Install bookkeeping shared by the setup program and the uninstaller (ui/winsetup.py, installer/payload.py, ui/runtime_deps.py)"
+
+[dependencies]
+xxt-core.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+hex.workspace = true
+base64.workspace = true
+tar = "0.4"
+liblzma = { version = "0.4", features = ["static"] }
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.60", features = ["Win32_Foundation", "Win32_System_Registry", "Win32_System_Diagnostics_ToolHelp", "Win32_System_Threading", "Win32_Storage_FileSystem"] }
+
+[dev-dependencies]
+tempfile = "3"
+
+[lints]
+workspace = true

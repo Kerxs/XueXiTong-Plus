@@ -1,0 +1,374 @@
+// Dialogs drawn inside the main window (BaseDialog.qml family).
+
+import { Theme, Icons } from "theme.slint";
+import { AppButton, IconButton, Label, Muted, Glyph, AppTextField, AppCheckBox, Segmented, DialogFrame, Divider, Choice } from "widgets.slint";
+import { Ctl, CourseItem, ManualItem, CloudProvider } from "ctl.slint";
+import { ScrollView } from "std-widgets.slint";
+
+export component CourseDialog inherits DialogFrame {
+    title: Ctl.courses-select ? "识别到 " + Ctl.courses.length + " 门课程" : "选择要学习的课程";
+    subtitle: Ctl.courses-select
+        ? "勾选要学习的课程，确定后会填入“课程 ID”。都不勾选表示学习全部课程。"
+        : "未填写课程 ID，任务进程正在等待选择。不勾选任何课程将学习全部课程；同一课程的多个班级会分别完成。";
+    closable: Ctl.courses-select;
+    dialog-width: 600px;
+    close => { Ctl.courses-done(false); }
+    HorizontalLayout {
+        spacing: 8px;
+        AppButton { text: "全选"; kind: "flat"; clicked => { Ctl.courses-all(true); } }
+        AppButton { text: "全不选"; kind: "flat"; clicked => { Ctl.courses-all(false); } }
+        Rectangle { horizontal-stretch: 1; }
+    }
+    ScrollView {
+        min-height: 120px;
+        preferred-height: min(Ctl.courses.length * 56px + 4px, 380px);
+        VerticalLayout {
+            spacing: 6px;
+            for c[i] in Ctl.courses: Rectangle {
+                height: 50px;
+                border-radius: Theme.radius;
+                background: c.picked ? Theme.accent-soft : Theme.surface-alt;
+                animate background { duration: Theme.fast; }
+                HorizontalLayout {
+                    padding-left: 12px;
+                    padding-right: 12px;
+                    spacing: 10px;
+                    VerticalLayout {
+                        alignment: center;
+                        AppCheckBox {
+                            width: 20px;
+                            checked: c.picked;
+                            toggled => { Ctl.toggle-course(i); }
+                        }
+                    }
+                    VerticalLayout {
+                        alignment: center;
+                        horizontal-stretch: 1;
+                        Label {
+                            text: c.title;
+                            overflow: elide;
+                        }
+                        Muted {
+                            text: (c.teacher != "" ? c.teacher + " · " : "") + "ID " + c.id + " · 班级 " + c.clazz;
+                            wrap: no-wrap;
+                            overflow: elide;
+                        }
+                    }
+                }
+                TouchArea {
+                    mouse-cursor: pointer;
+                    clicked => { Ctl.toggle-course(i); }
+                }
+            }
+        }
+    }
+    HorizontalLayout {
+        spacing: 8px;
+        alignment: end;
+        AppButton {
+            text: Ctl.courses-select ? "取消" : "停止任务";
+            kind: Ctl.courses-select ? "" : "danger";
+            clicked => { Ctl.courses-done(false); }
+        }
+        AppButton {
+            text: Ctl.courses-picked > 0 ? (Ctl.courses-select ? "使用所选 " : "学习所选 ") + Ctl.courses-picked + " 门" : "学习全部课程";
+            kind: "primary";
+            clicked => { Ctl.courses-done(true); }
+        }
+    }
+}
+
+export component PromptDialog inherits DialogFrame {
+    title: "需要你确认";
+    closable: false;
+    Label {
+        text: Ctl.prompt-text;
+        wrap: word-wrap;
+    }
+    HorizontalLayout {
+        spacing: 8px;
+        alignment: end;
+        AppButton { text: "停止运行"; kind: "danger"; clicked => { Ctl.prompt-answer("n"); } }
+        AppButton {
+            text: Ctl.prompt-countdown > 0 ? "继续（" + Ctl.prompt-countdown + " 秒）" : "继续";
+            kind: "primary";
+            clicked => { Ctl.prompt-answer("y"); }
+        }
+    }
+}
+
+export component ManualDialog inherits DialogFrame {
+    title: "需要你手动完成";
+    subtitle: "这些内容程序做不了，请到学习通里完成（不影响其他任务继续运行）";
+    dialog-width: 560px;
+    close => { Ctl.manual-close(); }
+    ScrollView {
+        min-height: 80px;
+        preferred-height: min(Ctl.manual-items.length * 60px + 4px, 360px);
+        VerticalLayout {
+            spacing: 6px;
+            for m in Ctl.manual-items: Rectangle {
+                height: 54px;
+                border-radius: Theme.radius;
+                background: Theme.surface-alt;
+                HorizontalLayout {
+                    padding-left: 12px;
+                    padding-right: 12px;
+                    spacing: 10px;
+                    Rectangle {
+                        y: (parent.height - self.height) / 2;
+                        height: 22px;
+                        width: kind.preferred-width + 14px;
+                        border-radius: 11px;
+                        background: Theme.warning-soft;
+                        kind := Label {
+                            text: m.kind;
+                            font-size: 11px;
+                            color: Theme.warning;
+                            horizontal-alignment: center;
+                        }
+                    }
+                    VerticalLayout {
+                        alignment: center;
+                        horizontal-stretch: 1;
+                        Label {
+                            text: m.name;
+                            overflow: elide;
+                        }
+                        Muted {
+                            text: m.course + " · " + m.chapter;
+                            wrap: no-wrap;
+                            overflow: elide;
+                        }
+                    }
+                }
+            }
+        }
+    }
+    HorizontalLayout {
+        alignment: end;
+        AppButton {
+            text: Ctl.manual-countdown > 0 ? "知道了（" + Ctl.manual-countdown + " 秒）" : "知道了";
+            kind: "primary";
+            clicked => { Ctl.manual-close(); }
+        }
+    }
+}
+
+export component CloseDialog inherits DialogFrame {
+    title: "关闭窗口";
+    subtitle: "后台运行时程序留在系统托盘，任务继续进行，点击托盘图标可以重新打开。";
+    close => { Ctl.close-choice("cancel", false); }
+    remember := AppCheckBox { text: "以后都这样，不再询问（可在 设置 → 运行 中修改）"; }
+    HorizontalLayout {
+        spacing: 8px;
+        alignment: end;
+        AppButton { text: "直接退出"; clicked => { Ctl.close-choice("quit", remember.checked); } }
+        AppButton { text: "后台运行"; kind: "primary"; clicked => { Ctl.close-choice("tray", remember.checked); } }
+    }
+}
+
+export component UpdateDialog inherits DialogFrame {
+    title: "发现新版本 " + Ctl.update-version;
+    subtitle: "当前版本 " + Ctl.version;
+    dialog-width: 520px;
+    close => { Ctl.update-close(); }
+    ScrollView {
+        preferred-height: 220px;
+        Muted {
+            text: Ctl.update-notes;
+            color: Theme.text;
+        }
+    }
+    if Ctl.update-state == "downloading": Rectangle {
+        height: 6px;
+        border-radius: 3px;
+        background: Theme.border;
+        Rectangle {
+            x: 0;
+            width: parent.width * Ctl.update-progress;
+            border-radius: 3px;
+            background: Theme.accent;
+        }
+    }
+    if Ctl.update-state == "error": Muted {
+        text: Ctl.update-text;
+        color: Theme.danger;
+    }
+    HorizontalLayout {
+        spacing: 8px;
+        alignment: end;
+        AppButton { text: "以后再说"; clicked => { Ctl.update-close(); } }
+        AppButton {
+            text: Ctl.update-state == "downloading" ? "正在下载…" : "下载并安装";
+            kind: "primary";
+            glyph: Icons.download;
+            enabled: Ctl.update-state != "downloading";
+            clicked => { Ctl.install-update(); }
+        }
+    }
+}
+
+export component ConfirmDialog inherits DialogFrame {
+    title: Ctl.confirm-title;
+    close => { Ctl.confirm(false); }
+    Label {
+        text: Ctl.confirm-text;
+        wrap: word-wrap;
+    }
+    HorizontalLayout {
+        spacing: 8px;
+        alignment: end;
+        AppButton { text: "取消"; clicked => { Ctl.confirm(false); } }
+        AppButton {
+            text: Ctl.confirm-button;
+            kind: Ctl.confirm-danger ? "danger" : "primary";
+            clicked => { Ctl.confirm(true); }
+        }
+    }
+}
+
+export component FeedbackDialog inherits DialogFrame {
+    title: "反馈问题";
+    subtitle: "下面是会填进 GitHub 反馈页面的内容（只有匿名统计数字），提交前还可以在网页上修改。";
+    dialog-width: 600px;
+    close => { Ctl.feedback-send(false); }
+    AppTextField {
+        multiline: true;
+        read-only: true;
+        min-height: 240px;
+        text: Ctl.feedback-text;
+    }
+    HorizontalLayout {
+        spacing: 8px;
+        alignment: end;
+        AppButton { text: "取消"; clicked => { Ctl.feedback-send(false); } }
+        AppButton { text: "打开反馈页面"; kind: "primary"; glyph: Icons.link; clicked => { Ctl.feedback-send(true); } }
+    }
+}
+
+// 选择服务商: region tabs → services; 自定义 lets the user add their own.
+export component ProviderPicker inherits DialogFrame {
+    title: Ctl.picker-for-backup ? "选择备用服务商" : "选择服务商";
+    subtitle: "答题用的 AI 模型服务（OpenAI 兼容接口）";
+    dialog-width: 560px;
+    close => { Ctl.close-picker(); }
+    Segmented {
+        model: [{ value: "cn", label: "国内" }, { value: "intl", label: "海外" }, { value: "custom", label: "自定义" }];
+        current: Ctl.picker-region;
+        picked(v) => { Ctl.picker-region-changed(v); }
+    }
+    if Ctl.picker-region == "intl": Muted { text: "海外服务在国内通常需要代理（设置 → 更多 AI 选项 → 代理）"; }
+    ScrollView {
+        min-height: 120px;
+        preferred-height: min(Ctl.picker-items.length * 52px + 4px, 340px);
+        VerticalLayout {
+            spacing: 4px;
+            for p in Ctl.picker-items: Rectangle {
+                height: 48px;
+                border-radius: Theme.radius;
+                background: pt.has-hover ? Theme.accent-soft : Theme.surface-alt;
+                HorizontalLayout {
+                    padding-left: 12px;
+                    padding-right: 6px;
+                    spacing: 8px;
+                    VerticalLayout {
+                        alignment: center;
+                        horizontal-stretch: 1;
+                        Label { text: p.name; }
+                        Muted {
+                            text: p.endpoint;
+                            wrap: no-wrap;
+                            overflow: elide;
+                        }
+                    }
+                    if p.custom: IconButton {
+                        y: 8px;
+                        glyph: Icons.delete;
+                        glyph-color: Theme.danger;
+                        clicked => { Ctl.remove-custom(p.endpoint); }
+                    }
+                }
+                pt := TouchArea {
+                    mouse-cursor: pointer;
+                    clicked => { Ctl.picker-choose(p.endpoint); }
+                }
+            }
+        }
+    }
+    if Ctl.picker-region == "custom": VerticalLayout {
+        spacing: 6px;
+        Divider { }
+        Label { text: "添加自定义服务"; font-weight: 600; }
+        HorizontalLayout {
+            spacing: 8px;
+            cname := AppTextField {
+                width: 140px;
+                placeholder: "名称";
+            }
+            curl := AppTextField {
+                horizontal-stretch: 1;
+                placeholder: "接口地址，例如 https://api.example.com/v1";
+            }
+            AppButton {
+                text: "添加";
+                glyph: Icons.add;
+                clicked => {
+                    Ctl.add-custom(cname.text, curl.text);
+                    if (Ctl.custom-problem == "") {
+                        cname.text = "";
+                        curl.text = "";
+                    }
+                }
+            }
+        }
+        if Ctl.custom-problem != "": Muted {
+            text: Ctl.custom-problem;
+            color: Theme.danger;
+        }
+    }
+}
+
+export component BackupEditor inherits DialogFrame {
+    title: Ctl.backup-index < 0 ? "添加备用服务商" : "编辑备用服务商";
+    close => { Ctl.backup-cancel(); }
+    HorizontalLayout {
+        spacing: 8px;
+        VerticalLayout {
+            horizontal-stretch: 1;
+            alignment: center;
+            Label { text: Ctl.backup-provider == "" ? "还没选择服务商" : Ctl.backup-provider; }
+            Muted {
+                text: Ctl.backup-endpoint;
+                wrap: no-wrap;
+                overflow: elide;
+            }
+        }
+        AppButton {
+            text: "选择服务商";
+            glyph: Icons.chevron-right;
+            clicked => { Ctl.open-picker(true); }
+        }
+    }
+    Muted { text: "API Key"; }
+    bkey := AppTextField {
+        password: true;
+        text: Ctl.backup-key;
+        placeholder: "这个服务商的 API Key";
+    }
+    Muted { text: "模型名称"; }
+    bmodel := AppTextField {
+        text: Ctl.backup-model;
+        placeholder: "例如 deepseek-chat";
+    }
+    if Ctl.backup-problem != "": Muted {
+        text: Ctl.backup-problem;
+        color: Theme.danger;
+    }
+    HorizontalLayout {
+        spacing: 8px;
+        alignment: end;
+        AppButton { text: "取消"; clicked => { Ctl.backup-cancel(); } }
+        AppButton { text: "保存"; kind: "primary"; clicked => { Ctl.backup-save(Ctl.backup-endpoint, bkey.text, bmodel.text); } }
+    }
+}

@@ -4,6 +4,7 @@ import configparser
 import http.server
 import importlib
 import json
+import os
 import sys
 import tempfile
 import threading
@@ -174,6 +175,7 @@ class RunTest(unittest.TestCase):
                 finally:
                     import os
                     os.chdir(cwd)
+                    _close_log_files_in(tmp)
         finally:
             old_main, sys.stdout, sys.stderr, sys.argv[:] = saved
             if old_main is None:
@@ -192,6 +194,19 @@ class RunTest(unittest.TestCase):
         self.assertTrue(any(e["type"] == "progress" and e["percent"] == 100 for e in events))
         video = next(e for e in events if e["type"] == "videopreview")
         self.assertEqual(video["source"], "https://s1.cldisk.com/v.mp4")
+
+
+def _close_log_files_in(directory: str) -> None:
+    """api/logger.py opens chaoxing.log in the working directory when it is first imported; when that
+    happened inside the run's temporary directory, the open file keeps Windows from deleting it.
+    Remove only those file sinks (the console sink and other tests' logging stay as they are)."""
+    from loguru import logger
+
+    root = os.path.normcase(os.path.abspath(directory))
+    for handler_id, handler in list(logger._core.handlers.items()):  # noqa: SLF001 - test cleanup only
+        path = getattr(getattr(handler, "_sink", None), "_file_path", None)  # the opened file, absolute
+        if path and os.path.normcase(os.path.abspath(path)).startswith(root):
+            logger.remove(handler_id)
 
 
 class _Handler(http.server.BaseHTTPRequestHandler):

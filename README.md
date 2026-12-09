@@ -60,7 +60,7 @@
 | --- | --- | --- |
 | Windows 10 / 11 | [安装程序](https://github.com/Kerxs/XueXiTong-Plus/releases/latest)（`XueXiTong-Plus-Setup-*.exe`） | 推荐。按当前用户安装，不需要管理员权限；可以在应用内更新 |
 | Windows 10 / 11 | [免安装版](https://github.com/Kerxs/XueXiTong-Plus/releases/latest)（`XueXiTong-Plus-Windows-*.zip`） | 解压后运行 `学习通PLUS.exe` |
-| Android 7.0 及以上 | [APK](https://github.com/Kerxs/XueXiTong-Plus/releases/latest)（`XueXiTong-Plus-Android-*.apk`） | 测试版。需要允许“安装未知应用”；纯血鸿蒙不能安装 |
+| Android 7.0 及以上 | [APK](https://github.com/Kerxs/XueXiTong-Plus/releases/latest)（`XueXiTong-Plus-Android-*.apk`） | 正式版。需要允许“安装未知应用”；纯血鸿蒙不能安装 |
 
 视频预览需要 Microsoft Edge WebView2 运行时：Windows 11 自带，缺少时安装程序会从微软官网下载安装。
 

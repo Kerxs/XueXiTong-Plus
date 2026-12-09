@@ -1,0 +1,13 @@
+{
+  "video.enc_salt": "d_yHJ!$pdA~5",
+  "video.report_retries": 4,
+  "video.rt_fallback": [0.9, 1],
+  "video.confirm_checks": [3, 6, 12],
+  "captcha.cooldown": 30,
+  "captcha.max_restarts": 3,
+  "chapter.max_tries": 5,
+  "match.similarity": 0.8,
+  "match.similarity_short": 0.75,
+  "live.success_markers": ["@success"],
+  "manual.relogin_every": 600
+}

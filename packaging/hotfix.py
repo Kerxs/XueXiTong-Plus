@@ -12,6 +12,16 @@ public key (core/hotfix.PUBLIC_KEY).
 Output goes to .build/hotfix/: hotfix.json (the signed manifest) and xxtplus-hotfix-<id>.zip. The
 current manifest is downloaded from the channel (or read from .build/hotfix/hotfix.json) so ids and
 seq keep going up. Uploading is a separate, deliberate step (publish prints the commands).
+
+1.3.6 and later (Rust) take a signed rules pack instead of code (rust/crates/xxt-core/src/rules.rs):
+
+    .venv\\Scripts\\python packaging\\hotfix.py rules build pack.json [--app 1.3.6] --note "…"
+    .venv\\Scripts\\python packaging\\hotfix.py rules revoke <id>
+    .venv\\Scripts\\python packaging\\hotfix.py rules publish
+
+pack.json is {"values": {...}}: only keys of the built-in rust/crates/xxt-core/resource/rules.json
+with the same JSON type are used. Output: .build/rules/ (rules-manifest.json, xxtplus-rules-<id>.json),
+signed with the same key and uploaded to the same release; old versions never read these files.
 """
 
 from __future__ import annotations
@@ -155,6 +165,91 @@ def cmd_publish(_args) -> None:
     print(f"gh release upload {TAG} -R {hotfix.REPO} --clobber " + " ".join(f'"{f}"' for f in files))
 
 
+RULES_OUT = ROOT / ".build" / "rules"
+RULES_DEFAULTS = ROOT / "rust" / "crates" / "xxt-core" / "resource" / "rules.json"
+RULES_MANIFEST = "rules-manifest.json"
+RULES_MAX = 256 * 1024
+
+
+def rules_manifest() -> dict:
+    """The channel's rules manifest (signature checked), else the last one built here, else a new one."""
+    raw = None
+    try:
+        raw = hotfix._get(hotfix.CHANNEL_URL + RULES_MANIFEST, 15, 256 * 1024)
+    except Exception as exc:  # noqa: BLE001 - not created yet (404) or offline
+        local = RULES_OUT / RULES_MANIFEST
+        raw = local.read_bytes() if local.is_file() else None
+        print(f"读不到渠道上的规则清单（{exc}），改用{'本机上次的' if raw else '新的'}清单")
+    if raw is not None:
+        manifest = hotfix.read_manifest(raw)
+        if manifest is None:
+            sys.exit("现有规则清单验签失败，拒绝在它上面继续")
+        return manifest
+    return {"format": 1, "seq": 0, "packages": [], "revoked": []}
+
+
+def write_rules(manifest: dict, secret: bytes) -> None:
+    RULES_OUT.mkdir(parents=True, exist_ok=True)
+    path = RULES_OUT / RULES_MANIFEST
+    path.write_text(json.dumps(hotfix.sign_manifest(secret, manifest), ensure_ascii=False, indent=1), encoding="utf-8")
+    if hotfix.read_manifest(path.read_bytes()) != manifest:
+        sys.exit("写出的规则清单验签不通过")
+
+
+def check_rules(values: dict) -> list[str]:
+    """Keys the app would ignore: not in the built-in set, or a different JSON type."""
+    defaults = json.loads(RULES_DEFAULTS.read_text(encoding="utf-8"))
+    kind = lambda v: "number" if isinstance(v, (int, float)) and not isinstance(v, bool) else type(v).__name__  # noqa: E731
+    return [k for k, v in values.items() if k not in defaults or kind(v) != kind(defaults[k])]
+
+
+def cmd_rules_build(args) -> None:
+    secret = load_secret()
+    values = json.loads(Path(args.pack).read_text(encoding="utf-8")).get("values")
+    if not isinstance(values, dict) or not values:
+        sys.exit("规则包要写成 {\"values\": {...}}")
+    ignored = check_rules(values)
+    if ignored:
+        sys.exit("这些键应用不会用（内置规则里没有，或类型不同）：" + "、".join(ignored))
+    data = json.dumps({"values": values}, ensure_ascii=False, sort_keys=True, indent=1).encode("utf-8")
+    if len(data) > RULES_MAX:
+        sys.exit("规则包超过上限")
+    manifest = rules_manifest()
+    new_id = max([p["id"] for p in manifest["packages"]] + list(manifest["revoked"]) + [0]) + 1
+    pkg = {"id": new_id, "app_min": args.app_min or args.app, "app_max": args.app,
+           "file": f"xxtplus-rules-{new_id}.json", "size": len(data),
+           "sha256": hashlib.sha256(data).hexdigest(), "note": args.note or ""}
+    manifest["packages"].append(pkg)
+    manifest["seq"] += 1
+    RULES_OUT.mkdir(parents=True, exist_ok=True)
+    (RULES_OUT / pkg["file"]).write_bytes(data)
+    write_rules(manifest, secret)
+    print(f"规则包 #{new_id}：{len(values)} 项，适用 {pkg['app_min']} – {pkg['app_max']}；输出：{RULES_OUT}")
+
+
+def cmd_rules_revoke(args) -> None:
+    secret = load_secret()
+    manifest = rules_manifest()
+    before = len(manifest["packages"])
+    manifest["packages"] = [p for p in manifest["packages"] if p["id"] != args.id]
+    if len(manifest["packages"]) == before:
+        sys.exit(f"规则清单里没有 #{args.id}")
+    manifest["revoked"] = sorted(set(manifest["revoked"]) | {args.id})
+    manifest["seq"] += 1
+    write_rules(manifest, secret)
+    print(f"已撤回规则包 #{args.id}（seq {manifest['seq']}）；上传新的 {RULES_MANIFEST} 后生效")
+
+
+def cmd_rules_publish(_args) -> None:
+    manifest = hotfix.read_manifest((RULES_OUT / RULES_MANIFEST).read_bytes())
+    if manifest is None:
+        sys.exit("没有签好的规则清单：先 rules build 或 rules revoke")
+    files = [str(RULES_OUT / RULES_MANIFEST)] + [str(RULES_OUT / p["file"]) for p in manifest["packages"]
+                                                 if (RULES_OUT / p["file"]).is_file()]
+    print("# 上传（覆盖同名文件；渠道与旧版代码包相同）：")
+    print(f"gh release upload {TAG} -R {hotfix.REPO} --clobber " + " ".join(f'"{f}"' for f in files))
+
+
 def main(argv: list[str] | None = None) -> None:
     parser = argparse.ArgumentParser(description="任务代码热更新包")
     sub = parser.add_subparsers(dest="cmd", required=True)
@@ -168,6 +263,17 @@ def main(argv: list[str] | None = None) -> None:
     r.add_argument("id", type=int)
     r.set_defaults(fn=cmd_revoke)
     sub.add_parser("publish").set_defaults(fn=cmd_publish)
+    rules = sub.add_parser("rules", help="1.3.6 起的签名规则包").add_subparsers(dest="rules_cmd", required=True)
+    rb = rules.add_parser("build")
+    rb.add_argument("pack", help="规则包 JSON：{\"values\": {...}}")
+    rb.add_argument("--app", default=APP_VERSION, help="适用的应用版本（最高）")
+    rb.add_argument("--app-min", default="", help="适用的最低应用版本，默认同 --app")
+    rb.add_argument("--note", default="", help="这个包改了什么（只给自己看）")
+    rb.set_defaults(fn=cmd_rules_build)
+    rr = rules.add_parser("revoke")
+    rr.add_argument("id", type=int)
+    rr.set_defaults(fn=cmd_rules_revoke)
+    rules.add_parser("publish").set_defaults(fn=cmd_rules_publish)
     args = parser.parse_args(argv)
     args.fn(args)
 

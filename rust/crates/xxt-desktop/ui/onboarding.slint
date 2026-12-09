@@ -1,0 +1,393 @@
+// First-run guide (Onboarding.qml): 欢迎与声明 → 账号 → 答题来源 → 开始使用, plus the
+// pages only users of an older guide see (自动完成, 匿名统计). Which pages and in which order
+// comes from the controller (ONBOARDING_STEPS); this file draws the current one.
+
+import { Theme, Icons } from "theme.slint";
+import { AppButton, Label, Muted, Glyph, AppTextField, AppSwitch, AppCheckBox, Card } from "widgets.slint";
+import { Ctl } from "ctl.slint";
+import { FieldRow } from "settings.slint";
+import { ScrollView } from "std-widgets.slint";
+
+component Heading inherits VerticalLayout {
+    in property <string> title;
+    in property <string> text;
+    spacing: 6px;
+    Label {
+        text: title;
+        font-size: 22px;
+        font-weight: 700;
+    }
+    if text != "": Muted {
+        text: root.text;
+        font-size: 13px;
+    }
+}
+
+component Feature inherits HorizontalLayout {
+    in property <string> glyph;
+    in property <string> title;
+    in property <string> text;
+    in property <string> tag;
+    spacing: 12px;
+    Rectangle {
+        width: 34px;
+        height: 34px;
+        border-radius: 9px;
+        background: Theme.accent-soft;
+        Glyph {
+            text: glyph;
+            color: Theme.accent;
+            font-size: 15px;
+        }
+    }
+    VerticalLayout {
+        horizontal-stretch: 1;
+        alignment: center;
+        spacing: 2px;
+        if title != "": Label {
+            text: root.title;
+            font-size: 14px;
+            font-weight: 600;
+        }
+        Muted {
+            text: root.text;
+            color: title == "" ? Theme.text : Theme.muted;
+            font-size: title == "" ? 13px : 12px;
+        }
+    }
+    if tag != "": Label {
+        text: tag;
+        color: Theme.success;
+        font-size: 12px;
+    }
+}
+
+component WelcomePage inherits VerticalLayout {
+    spacing: 14px;
+    HorizontalLayout {
+        alignment: center;
+        Image {
+            source: @image-url("assets/icon256.png");
+            width: Ctl.need-disclaimer ? 64px : 96px;
+            height: self.width;
+        }
+    }
+    Label {
+        text: "学习通 PLUS";
+        font-size: 26px;
+        font-weight: 700;
+        horizontal-alignment: center;
+    }
+    Muted {
+        horizontal-alignment: center;
+        font-size: 13px;
+        text: Ctl.need-disclaimer ? "开始之前，请阅读并完整写一遍下面的声明。" : "帮你自动完成学习通里的视频、章节检测和作业。";
+    }
+    if !Ctl.need-disclaimer: VerticalLayout {
+        spacing: 10px;
+        padding-top: 6px;
+        Feature { glyph: Icons.list; text: "运行面板：课程、章节、任务进度和日志一目了然"; }
+        Feature { glyph: Icons.video; text: "可视化面板：只读查看当前视频和章节检测内容"; }
+        Feature { glyph: Icons.shield; text: "配置、cookies 和日志只保存在本机"; }
+    }
+    if Ctl.need-disclaimer: VerticalLayout {
+        spacing: 8px;
+        Rectangle {
+            background: Theme.surface-alt;
+            border-radius: Theme.radius;
+            border-width: 1px;
+            border-color: Theme.border;
+            VerticalLayout {
+                padding: 12px;
+                TextInput {
+                    text: Ctl.disclaimer;
+                    read-only: true;
+                    wrap: word-wrap;
+                    color: Theme.text;
+                    font-family: Theme.ui-font;
+                    font-size: 12px;
+                    selection-background-color: Theme.accent-soft;
+                    selection-foreground-color: Theme.text;
+                }
+            }
+        }
+        HorizontalLayout {
+            Label {
+                horizontal-stretch: 1;
+                text: "请在下方完整写一遍上面的声明";
+                font-size: 12px;
+            }
+            Label {
+                text: Ctl.agreed ? "✓ 声明一致" : Ctl.typed-count + " / " + Ctl.target-count-chars + " 字";
+                color: Ctl.agreed ? Theme.success : Theme.muted;
+                font-size: 12px;
+            }
+        }
+        AppTextField {
+            multiline: true;
+            min-height: 110px;
+            placeholder: "在这里输入声明内容";
+            edited(t) => { Ctl.disclaimer-typed(t); }
+        }
+    }
+}
+
+component AccountPage inherits VerticalLayout {
+    spacing: 12px;
+    Heading {
+        title: "登录信息";
+        text: "填写学习通账号和密码，或使用本地 cookies 登录。信息加密保存在本机配置目录。\n现在不方便的话，可以点“稍后配置”，之后在“设置 → 账号”里填写。";
+    }
+    AppSwitch {
+        text: "使用本地 cookies 登录";
+        checked: Ctl.use-cookies;
+        toggled(v) => { Ctl.set-use-cookies(v); }
+    }
+    if Ctl.use-cookies: VerticalLayout {
+        spacing: 8px;
+        Muted { text: "请把 cookies.txt 放入配置目录：" + Ctl.data-dir-text; }
+        HorizontalLayout {
+            alignment: start;
+            AppButton {
+                text: "打开配置目录";
+                glyph: Icons.folder;
+                clicked => { Ctl.open-data-dir(); }
+            }
+        }
+    }
+    if !Ctl.use-cookies: VerticalLayout {
+        spacing: 6px;
+        Muted { text: "账号"; }
+        user := AppTextField {
+            text: Ctl.username;
+            placeholder: "手机号或学号";
+            edited(t) => { Ctl.set-account(t, pass.text); }
+        }
+        Muted { text: "密码"; }
+        pass := AppTextField {
+            text: Ctl.password;
+            password: true;
+            placeholder: "学习通密码";
+            edited(t) => { Ctl.set-account(user.text, t); }
+        }
+    }
+}
+
+component FieldsPage inherits VerticalLayout {
+    in property <string> title;
+    in property <string> text;
+    spacing: 12px;
+    Heading {
+        title: root.title;
+        text: root.text;
+    }
+    @children
+    for f in Ctl.guide-fields: FieldRow { f: f; }
+}
+
+component AutoPage inherits FieldsPage {
+    title: "自动完成哪些内容";
+    text: "运行时会逐门课程、逐个章节处理。下面两项总是自动完成，其余的可以按需要打开或关闭，之后也能在“设置 → 高级选项 → 自动完成”里修改。";
+    Feature { glyph: Icons.video; title: "视频（含音频）"; text: "按 1 倍速完整观看，平台确认后完成"; tag: "总是"; }
+    Feature { glyph: Icons.quiz; title: "章节检测"; text: "用下一步设置的题库或 AI 查答案，达到覆盖率时提交"; tag: "总是"; }
+}
+
+component TelemetryPage inherits VerticalLayout {
+    spacing: 12px;
+    Heading {
+        title: "匿名统计";
+        text: "为了知道哪些功能容易出问题、该先修什么，学习通 PLUS 会统计匿名的使用数据。这项默认开启，你可以现在就关掉，之后也能在“设置 → 数据与隐私”里随时更改。";
+    }
+    Card {
+        Feature { glyph: Icons.check; text: "只统计数字：各类任务成功 / 失败的次数和耗时、验证码和网络错误的次数、启动时间和内存占用、版本和系统版本；程序出错时再加上错误类型和出错的代码位置。"; }
+        Feature { glyph: Icons.close; text: "不收集账号、密码、cookies、课程和题目内容、答案、AI 对话、文件和日志。"; }
+    }
+    AppSwitch {
+        text: "发送匿名统计";
+        checked: Ctl.telemetry;
+        toggled(v) => { Ctl.set-telemetry(v); }
+    }
+}
+
+component StartPage inherits VerticalLayout {
+    spacing: 12px;
+    HorizontalLayout {
+        alignment: center;
+        Rectangle {
+            width: 64px;
+            height: 64px;
+            border-radius: 32px;
+            background: Ctl.guide-account-skipped ? Theme.warning-soft : Theme.success-soft;
+            Glyph {
+                text: Ctl.guide-account-skipped ? Icons.warning : Icons.check;
+                color: Ctl.guide-account-skipped ? Theme.warning : Theme.success;
+                font-size: 26px;
+            }
+        }
+    }
+    Label {
+        horizontal-alignment: center;
+        text: Ctl.guide-account-skipped ? "差一步就好" : "设置完成";
+        font-size: 22px;
+        font-weight: 700;
+    }
+    Muted {
+        horizontal-alignment: center;
+        font-size: 13px;
+        text: Ctl.guide-account-skipped
+            ? "还没有填写登录信息。可以先进去看看，开始运行前到“设置 → 账号”里填写。"
+            : "点“开始使用”进入运行面板，选好课程后点“开始运行”。";
+    }
+    Rectangle {
+        background: Theme.warning-soft;
+        border-radius: Theme.radius;
+        VerticalLayout {
+            padding: 12px;
+            Muted {
+                color: Theme.text;
+                text: "自动化不能保证 100% 成功：视频可能因验证码、网络或平台规则中断，章节检测和作业可能答错；随堂练习、阅读、问卷、讨论等内容需要你手动完成。";
+            }
+        }
+    }
+    for f in Ctl.guide-fields: FieldRow { f: f; }
+    HorizontalLayout {
+        spacing: 12px;
+        VerticalLayout {
+            horizontal-stretch: 1;
+            Label { text: "发送匿名统计"; }
+            Muted { text: "只有数字（各类任务成功 / 失败次数和耗时、错误类型、启动时间和内存、版本），不含账号、课程、题目和日志；可以随时在“设置 → 数据与隐私”关闭"; }
+        }
+        AppSwitch {
+            y: 4px;
+            checked: Ctl.telemetry;
+            toggled(v) => { Ctl.set-telemetry(v); }
+        }
+    }
+}
+
+export component Onboarding inherits Rectangle {
+    background: Theme.bg;
+    TouchArea { }
+    VerticalLayout {
+        padding: 24px;
+        spacing: 16px;
+        alignment: stretch;
+        // step dots
+        HorizontalLayout {
+            alignment: center;
+            spacing: 8px;
+            if Ctl.guide-new-only: Rectangle {
+                height: 24px;
+                width: nl.preferred-width + 16px;
+                border-radius: 12px;
+                background: Theme.accent-soft;
+                nl := Label {
+                    text: "有新内容";
+                    color: Theme.accent;
+                    font-size: 12px;
+                    horizontal-alignment: center;
+                }
+            }
+            for s[i] in Ctl.guide-steps: HorizontalLayout {
+                spacing: 6px;
+                Rectangle {
+                    width: 22px;
+                    height: 22px;
+                    y: 1px;
+                    border-radius: 11px;
+                    background: i <= Ctl.guide-index ? Theme.accent : Theme.surface-alt;
+                    border-width: i <= Ctl.guide-index ? 0px : 1px;
+                    border-color: Theme.border-strong;
+                    animate background { duration: Theme.normal; }
+                    if i < Ctl.guide-index: Glyph {
+                        text: Icons.check;
+                        font-size: 10px;
+                        color: Theme.accent-text;
+                    }
+                    if i >= Ctl.guide-index: Label {
+                        horizontal-alignment: center;
+                        width: parent.width;
+                        text: i + 1;
+                        font-size: 11px;
+                        color: i == Ctl.guide-index ? Theme.accent-text : Theme.muted;
+                    }
+                }
+                Label {
+                    text: s;
+                    font-size: 12px;
+                    color: i == Ctl.guide-index ? Theme.text : Theme.muted;
+                }
+                if i < Ctl.guide-steps.length - 1: Rectangle {
+                    width: 24px;
+                    height: 1px;
+                    y: 12px;
+                    background: Theme.border-strong;
+                }
+            }
+        }
+        HorizontalLayout {
+            alignment: center;
+            vertical-stretch: 1;
+            Rectangle {
+                width: min(640px, root.width - 48px);
+                background: Theme.surface;
+                border-radius: Theme.radius-large;
+                border-width: 1px;
+                border-color: Theme.border;
+                ScrollView {
+                    VerticalLayout {
+                        padding: 28px;
+                        if Ctl.guide-step == "welcome": WelcomePage { }
+                        if Ctl.guide-step == "account": AccountPage { }
+                        if Ctl.guide-step == "auto": AutoPage { }
+                        if Ctl.guide-step == "advanced": FieldsPage {
+                            title: "答题来源";
+                            text: "设置答题用的题库或 AI，之后都可以在“设置”里修改。";
+                        }
+                        if Ctl.guide-step == "telemetry": TelemetryPage { }
+                        if Ctl.guide-step == "start": StartPage { }
+                    }
+                }
+            }
+        }
+        // buttons
+        HorizontalLayout {
+            alignment: center;
+            HorizontalLayout {
+                width: min(640px, root.width - 48px);
+                spacing: 8px;
+                if Ctl.guide-index > 0: AppButton {
+                    text: "上一步";
+                    clicked => { Ctl.guide-back(); }
+                }
+                Muted {
+                    horizontal-stretch: 1;
+                    vertical-alignment: center;
+                    wrap: no-wrap;
+                    overflow: elide;
+                    color: Ctl.guide-problem != "" ? Theme.warning : Theme.muted;
+                    text: Ctl.guide-step == "welcome" && Ctl.need-disclaimer && !Ctl.agreed
+                        ? (Ctl.typed-count > 0 && Ctl.matched-count < Ctl.typed-count ? "从第 " + (Ctl.matched-count + 1) + " 个字开始不一致" : "写完声明后才能继续")
+                        : Ctl.guide-problem;
+                }
+                if Ctl.guide-new-only && Ctl.guide-step != "start": AppButton {
+                    text: "跳过";
+                    kind: "flat";
+                    clicked => { Ctl.guide-skip(); }
+                }
+                if !Ctl.guide-new-only && (Ctl.guide-step == "account" || Ctl.guide-step == "advanced" || Ctl.guide-step == "auto"): AppButton {
+                    text: Ctl.guide-step == "auto" ? "跳过" : "稍后配置";
+                    kind: "flat";
+                    clicked => { Ctl.guide-later(); }
+                }
+                AppButton {
+                    kind: "primary";
+                    enabled: Ctl.guide-can-next;
+                    text: Ctl.guide-step == "start" ? (Ctl.guide-new-only ? "完成" : Ctl.guide-account-skipped ? "先进去看看" : "开始使用")
+                        : Ctl.guide-step == "welcome" ? "开始设置" : "下一步";
+                    clicked => { Ctl.guide-next(); }
+                }
+            }
+        }
+    }
+}

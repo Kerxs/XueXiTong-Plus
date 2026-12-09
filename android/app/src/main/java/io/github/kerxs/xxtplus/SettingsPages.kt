@@ -225,7 +225,7 @@ private fun AccountPage(snackbar: SnackbarHostState) {
     val ctx = LocalContext.current
     val c = X.colors
     val scope = rememberCoroutineScope()
-    var hasCookies by remember { mutableStateOf(PythonBridge.cookiesFile(ctx).exists()) }
+    var hasCookies by remember { mutableStateOf(TaskBridge.cookiesFile(ctx).exists()) }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
         if (uri == null) return@rememberLauncherForActivityResult
         scope.launch {
@@ -233,11 +233,11 @@ private fun AccountPage(snackbar: SnackbarHostState) {
                 runCatching {
                     val text = ctx.contentResolver.openInputStream(uri)!!.use { it.readBytes() }
                     if (text.size > 512 * 1024) error("文件太大，不像 cookies.txt")
-                    PythonBridge.cookiesFile(ctx).apply { parentFile?.mkdirs() }.writeBytes(text)
+                    TaskBridge.cookiesFile(ctx).apply { parentFile?.mkdirs() }.writeBytes(text)
                     "已导入 cookies.txt"
                 }.getOrElse { "导入失败：${it.message}" }
             }
-            hasCookies = PythonBridge.cookiesFile(ctx).exists()
+            hasCookies = TaskBridge.cookiesFile(ctx).exists()
             snackbar.showSnackbar(msg)
         }
     }
@@ -313,7 +313,7 @@ private fun DataPage(snackbar: SnackbarHostState) {
     var confirm by remember { mutableStateOf("") }
     suspend fun refresh() {
         logSize = withContext(Dispatchers.IO) {
-            runCatching { JSONObject(PythonBridge.dataStats(ctx)).optString("logSize") }.getOrDefault("未知")
+            runCatching { JSONObject(TaskBridge.dataStats(ctx)).optString("logSize") }.getOrDefault("未知")
         }
     }
     LaunchedEffect(Unit) { refresh() }
@@ -338,12 +338,12 @@ private fun DataPage(snackbar: SnackbarHostState) {
             scope.launch {
                 SettingsModel.save(ctx)
                 // off: what was recorded and what was waiting to be sent is deleted at once
-                if (!it) withContext(Dispatchers.IO) { runCatching { PythonBridge.clearStats(ctx) } }
+                if (!it) withContext(Dispatchers.IO) { runCatching { TaskBridge.clearStats(ctx) } }
             }
         }
         XButton("预览并反馈", {
             scope.launch {
-                val data = withContext(Dispatchers.IO) { runCatching { JSONObject(PythonBridge.feedback(ctx)) }.getOrNull() }
+                val data = withContext(Dispatchers.IO) { runCatching { JSONObject(TaskBridge.feedback(ctx)) }.getOrNull() }
                 feedbackText = data?.optString("text").orEmpty()
                 feedbackUrl = data?.optString("url").orEmpty()
                 confirm = "feedback"
@@ -376,7 +376,7 @@ private fun DataPage(snackbar: SnackbarHostState) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     if (feedbackText.isNotEmpty()) XButton("清除统计", {
                         confirm = ""
-                        scope.launch { withContext(Dispatchers.IO) { PythonBridge.clearStats(ctx) }; snackbar.showSnackbar("已清除匿名统计") }
+                        scope.launch { withContext(Dispatchers.IO) { TaskBridge.clearStats(ctx) }; snackbar.showSnackbar("已清除匿名统计") }
                     }, kind = Kind.Ghost)
                     XButton("关闭", { confirm = "" }, kind = Kind.Ghost)
                 }
@@ -398,7 +398,7 @@ private fun DataPage(snackbar: SnackbarHostState) {
                 XButton("分享", {
                     confirm = ""
                     scope.launch {
-                        val zip = withContext(Dispatchers.IO) { runCatching { PythonBridge.exportLogs(ctx) }.getOrNull() }
+                        val zip = withContext(Dispatchers.IO) { runCatching { TaskBridge.exportLogs(ctx) }.getOrNull() }
                         if (zip == null) { snackbar.showSnackbar("还没有运行日志"); return@launch }
                         val uri = FileProvider.getUriForFile(ctx, "${ctx.packageName}.files", zip)
                         val send = Intent(Intent.ACTION_SEND).apply {
@@ -421,21 +421,21 @@ private fun DataPage(snackbar: SnackbarHostState) {
     when (confirm) {
         "logs" -> ConfirmDialog("清除运行日志", "将删除保存的运行日志文件，界面里的日志也会清空。", "清除", {
             scope.launch {
-                val n = withContext(Dispatchers.IO) { runCatching { PythonBridge.clearLogs(ctx) }.getOrDefault(0) }
+                val n = withContext(Dispatchers.IO) { runCatching { TaskBridge.clearLogs(ctx) }.getOrDefault(0) }
                 RunState.logs.clear(); refresh()
                 snackbar.showSnackbar("已清除运行日志（$n 个文件）")
             }
         }) { confirm = "" }
         "account" -> ConfirmDialog("清除账号数据", "将清除保存的账号、密码和 cookies.txt，并关闭 cookies 登录。清除后需要重新填写账号才能运行。", "清除", {
             scope.launch {
-                withContext(Dispatchers.IO) { PythonBridge.clearAccountData(ctx) }
+                withContext(Dispatchers.IO) { TaskBridge.clearAccountData(ctx) }
                 SettingsModel.load(ctx)
                 snackbar.showSnackbar("已清除账号、密码和 cookies")
             }
         }) { confirm = "" }
         "reset" -> ConfirmDialog("恢复默认设置", "除账号外的设置都会恢复为默认值。", "恢复", {
             scope.launch {
-                withContext(Dispatchers.IO) { PythonBridge.resetConfig(ctx) }
+                withContext(Dispatchers.IO) { TaskBridge.resetConfig(ctx) }
                 SettingsModel.load(ctx)
                 snackbar.showSnackbar("已恢复默认设置（账号信息保留）")
             }

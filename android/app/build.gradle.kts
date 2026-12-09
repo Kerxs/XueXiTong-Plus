@@ -1,38 +1,77 @@
+import java.util.Properties
+
+buildscript {
+    repositories { mavenCentral() }
+    // xz for the captcha model asset (syncSharedAssets); public domain / 0BSD, build time only
+    dependencies { classpath("org.tukaani:xz:1.10") }
+}
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
     id("org.jetbrains.kotlin.plugin.compose")
-    id("com.chaquo.python")
 }
 
-// The task code is shared with the desktop app: copy it from the repository root instead
-// of keeping a second copy (ui/ only contributes its Qt-free modules).
+// The task core is the Rust library shared with the desktop app (rust/crates/xxt-android), built
+// with cargo-ndk into build/generated/jniLibs. Needs: rustup targets aarch64-linux-android and
+// x86_64-linux-android, `cargo install cargo-ndk`, and the NDK (ANDROID_NDK_HOME or sdk.dir/ndk).
 val repoRoot: File = rootProject.projectDir.parentFile
-val sharedPython = layout.buildDirectory.dir("generated/sharedPython")
+val rustDir: File = repoRoot.resolve("rust")
+val rustLibs = layout.buildDirectory.dir("generated/jniLibs")
 val sharedAssets = layout.buildDirectory.dir("generated/sharedAssets")
-val ocrModel: File = repoRoot.resolve(".venv/Lib/site-packages/ddddocr/common_old.onnx")
+// -Pxxtplus.ocrModel=<path> (CI): the same file taken from the ddddocr package without installing it
+val ocrModel: File = providers.gradleProperty("xxtplus.ocrModel").orNull?.let { file(it) }
+    ?: repoRoot.resolve(".venv/Lib/site-packages/ddddocr/common_old.onnx")
+var releaseStoreMissing = true
 val testRelease = providers.gradleProperty("xxtplus.testRelease").orNull == "true"
 
-val syncSharedPython by tasks.registering(Sync::class) {
-    from(repoRoot) {
-        include("main.py", "api/*.py", "core/*.py", "ui/output_parser.py", "ui/advanced.py", "ui/cloudmodels.py")
-    }
-    into(sharedPython)
+val cargoBuild by tasks.registering(Exec::class) {
+    description = "Builds libxxtplus.so (the Rust task core) for arm64-v8a and x86_64"
+    workingDir = rustDir
+    val local = rootProject.file("local.properties")
+    val props = Properties()
+    if (local.isFile) local.inputStream().use { stream -> props.load(stream) }
+    val sdk: String? = props.getProperty("sdk.dir")
+    val ndk = System.getenv("ANDROID_NDK_HOME")
+        ?: sdk?.let { dir -> File(dir, "ndk").listFiles()?.filter { d -> d.isDirectory }?.maxByOrNull { d -> d.name }?.path }
+    if (ndk != null) environment("ANDROID_NDK_HOME", ndk)
+    // The NDK linker cannot open paths with non-ASCII characters (the project folder is 学习通PLUS, and
+    // cargo resolves the junction to it): build in an ASCII folder of its own.
+    environment("CARGO_TARGET_DIR", System.getenv("XXTPLUS_CARGO_ANDROID_DIR")
+        ?: File(System.getProperty("user.home"), ".cache/xxtplus-cargo-android").path)
+    // Panic locations name source files: shorten this machine's paths (user name, project folder)
+    // to "cargo/…" and "xxtplus/…", as build_windows.ps1 does.
+    val cargoHome = System.getenv("CARGO_HOME") ?: File(System.getProperty("user.home"), ".cargo").path
+    environment("CARGO_ENCODED_RUSTFLAGS", listOf(
+        "--remap-path-prefix=$cargoHome=cargo",
+        "--remap-path-prefix=${rustDir.canonicalPath}=xxtplus",
+        "--remap-path-prefix=${rustDir.absolutePath}=xxtplus",
+    ).joinToString("\u001f"))
+    commandLine("cargo", "ndk", "-t", "arm64-v8a", "-t", "x86_64", "-P", "24",
+        "-o", rustLibs.get().asFile.path, "build", "--release", "-p", "xxt-android")
+    inputs.files(fileTree(rustDir.resolve("crates")) { exclude("**/target/**") }, rustDir.resolve("Cargo.toml"), rustDir.resolve("Cargo.lock"))
+    outputs.dir(rustLibs)
 }
 
-// Data files the task code opens by path (resource/font_map_table.json); copied out of the
-// APK into the app's files directory at start, see PythonBridge.kt.
-val syncSharedAssets by tasks.registering(Sync::class) {
-    from(repoRoot) { include("resource/*.json", "config_template.ini") }
-    // Captcha OCR (CaptchaOcr.kt): the desktop's ddddocr model, taken from the build venv so the
-    // phone and the desktop always run the same file (13.6 MB, not kept in the repository). Its
-    // character table is assets/ocr/charset.json (android/tools/export_ocr_assets.py).
-    from(ocrModel) { into("ocr") }
-    into(sharedAssets)
-    doFirst {
+// Files the core opens by path, copied out of the APK at start (TaskBridge.kt): the config
+// template and the captcha model (the desktop's ddddocr model, taken from the build venv so both
+// apps run the same file; 13 MB, not kept in the repository). The model goes in xz-compressed,
+// ocr/common_old.onnx.xz (6.1 MB; the APK's Deflate made 6.5 of it); the core unpacks it in memory.
+val syncSharedAssets by tasks.registering {
+    val template = repoRoot.resolve("config_template.ini")
+    inputs.files(template, ocrModel)
+    outputs.dir(sharedAssets)
+    doLast {
         if (!ocrModel.isFile) {
-            throw GradleException("找不到验证码识别模型 $ocrModel：先在仓库根目录建好 .venv 并安装 requirements-desktop.txt（含 ddddocr）")
+            throw GradleException("找不到验证码识别模型 $ocrModel：先在仓库根目录建好 .venv 并安装 requirements-desktop.txt（含 ddddocr），或用 -Pxxtplus.ocrModel=<路径> 指定")
         }
+        val out = sharedAssets.get().asFile
+        out.deleteRecursively()
+        File(out, "ocr").mkdirs()
+        template.copyTo(File(out, "config_template.ini"), overwrite = true)
+        val options = org.tukaani.xz.LZMA2Options(org.tukaani.xz.LZMA2Options.PRESET_MAX)
+        org.tukaani.xz.XZOutputStream(File(out, "ocr/common_old.onnx.xz").outputStream().buffered(), options, org.tukaani.xz.XZ.CHECK_CRC64)
+            .use { xz -> ocrModel.inputStream().use { it.copyTo(xz) } }
     }
 }
 
@@ -44,8 +83,8 @@ android {
         applicationId = "io.github.kerxs.xxtplus"
         minSdk = 24
         targetSdk = 35
-        versionCode = 10305
-        versionName = "1.3.5"
+        versionCode = 10306
+        versionName = "1.3.6"
         ndk { abiFilters += listOf("arm64-v8a", "x86_64") }
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
@@ -54,6 +93,7 @@ android {
     // keyPassword in %USERPROFILE%\.gradle\gradle.properties. Every update must be signed with the
     // same key, or phones refuse to install it over the previous version.
     val releaseStore = providers.gradleProperty("xxtplus.storeFile").orNull
+    releaseStoreMissing = releaseStore == null
     signingConfigs {
         if (releaseStore != null) {
             create("release") {
@@ -65,8 +105,8 @@ android {
         }
     }
 
-    // -Pxxtplus.testRelease=true: instrumented tests run against the R8-shrunk release build (and it
-    // keeps ONNX Runtime for x86_64, see below), to check nothing CaptchaOcr needs was shrunk away
+    // -Pxxtplus.testRelease=true: instrumented tests run against the R8-shrunk release build, to check
+    // nothing the native library calls back into (TaskService.Sink) was shrunk away
     if (testRelease) testBuildType = "release"
 
     buildTypes {
@@ -77,15 +117,16 @@ android {
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
             testProguardFiles("test-proguard-rules.pro")
             if (testRelease) proguardFiles("test-release-keep.pro")
-            // Without the release key (e.g. on another machine) fall back to the debug key.
-            signingConfig = signingConfigs.findByName("release") ?: signingConfigs.getByName("debug")
+            // Published APKs are always signed with the release key: without it the build stops (see below).
+            signingConfig = signingConfigs.findByName("release")
         }
     }
 
     sourceSets["main"].assets.srcDir(sharedAssets.get().asFile)
+    sourceSets["main"].jniLibs.srcDir(rustLibs.get().asFile)
 
-    // Native libraries (Python itself, OpenSSL, SQLite: 24 MB) are compressed inside the APK. The
-    // download is about 12 MB smaller; the system unpacks them when installing.
+    // The native library is compressed inside the APK (a much smaller download); the system unpacks it
+    // when installing.
     packaging { jniLibs { useLegacyPackaging = true } }
 
     compileOptions {
@@ -96,53 +137,30 @@ android {
     buildFeatures { compose = true }
 }
 
-chaquopy {
-    defaultConfig {
-        version = "3.13"
-        // Default: Chaquopy finds Python 3.13 itself (`py -3.13` on Windows). The embeddable
-        // Python in ..\.build cannot be used: it has no venv module.
-        providers.gradleProperty("xxtplus.buildPython").orNull?.let { buildPython(it) }
-        pip {
-            // requirements-desktop.txt minus:
-            //  - openai: needs pydantic-core / jiter, which have no Android builds; a small
-            //    compatible client is in src/main/python/openai
-            //  - ddddocr: onnxruntime has no Python build for Android. Captchas are read by
-            //    CaptchaOcr.kt instead (ONNX Runtime for Android, the same model), registered
-            //    through api/captcha.set_ocr_handler
-            install("requests")
-            install("pyaes")
-            install("beautifulsoup4")
-            install("lxml")
-            install("loguru")
-            install("fonttools")
-            install("tqdm")
-            install("httpx[socks]")
-            install("urllib3")
-            install("tenacity")
-            install("typing_extensions")
-        }
+// A release build without the release key would be an APK that cannot update the installed app.
+gradle.taskGraph.whenReady {
+    if (releaseStoreMissing && allTasks.any { it.name.contains("Release") && it.project == project }) {
+        throw GradleException("发布包必须用正式签名：在 %USERPROFILE%\\.gradle\\gradle.properties 里设置 xxtplus.storeFile / storePassword / keyAlias / keyPassword")
     }
-    sourceSets {
-        getByName("main") {
-            srcDir("src/main/python")
-            srcDir(sharedPython.get().asFile)
+}
+
+// The native run calls TaskService.Sink.emit(String) by name (proguard-rules.pro). If R8 renamed or
+// removed it, a release build would run tasks without showing a single event: stop the build instead.
+tasks.matching { it.name == "minifyReleaseWithR8" }.configureEach {
+    doLast {
+        val mapping = layout.buildDirectory.file("outputs/mapping/release/mapping.txt").get().asFile
+        if (mapping.isFile) {
+            val lines = mapping.readLines()
+            val start = lines.indexOfFirst { it.startsWith("io.github.kerxs.xxtplus.TaskService\$Sink -> io.github.kerxs.xxtplus.TaskService\$Sink:") }
+            val kept = start >= 0 && lines.drop(start + 1).takeWhile { it.startsWith(" ") || it.startsWith("#") }
+                .any { it.contains("void emit(java.lang.String)") && it.trimEnd().endsWith("-> emit") }
+            if (!kept) throw GradleException("R8 改掉了 TaskService\$Sink.emit：原生库按名字回调它，检查 proguard-rules.pro")
         }
     }
 }
 
-// ONNX Runtime is the biggest native library in the APK (about 14-17 MB compressed per ABI). Phones
-// are arm64; x86_64 is only there for emulators, so the release APK leaves out ONNX Runtime for
-// x86_64 (captcha OCR is then unavailable there and CaptchaOcr returns ""). Debug builds keep it,
-// so CaptchaOcrTest runs on an x86_64 emulator.
-androidComponents {
-    onVariants(selector().withBuildType("release")) { variant ->
-        if (!testRelease) variant.packaging.jniLibs.excludes.add("lib/x86_64/libonnxruntime*.so")
-    }
-}
-
-tasks.named("preBuild") { dependsOn(syncSharedPython, syncSharedAssets) }
-tasks.matching { it.name.contains("Python", ignoreCase = false) && it.name.startsWith("merge") }
-    .configureEach { dependsOn(syncSharedPython) }
+tasks.named("preBuild") { dependsOn(cargoBuild, syncSharedAssets) }
+tasks.matching { it.name.startsWith("merge") && it.name.endsWith("JniLibFolders") }.configureEach { dependsOn(cargoBuild) }
 
 dependencies {
     val composeBom = platform("androidx.compose:compose-bom:2024.12.01")
@@ -156,8 +174,6 @@ dependencies {
     implementation("androidx.compose.material:material-icons-extended")
     implementation("androidx.compose.ui:ui-tooling-preview")
     debugImplementation("androidx.compose.ui:ui-tooling")
-    // captcha OCR (CaptchaOcr.kt): the same version as the desktop's onnxruntime
-    implementation("com.microsoft.onnxruntime:onnxruntime-android:1.32.0")
     androidTestImplementation("androidx.test.ext:junit:1.2.1")
     androidTestImplementation("androidx.test:runner:1.6.2")
 }

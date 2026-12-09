@@ -1,0 +1,10 @@
+[package]
+name = "xxt-onnx"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+description = "The ONNX operators ddddocr's captcha model needs (no dependencies)"
+
+[lints]
+workspace = true

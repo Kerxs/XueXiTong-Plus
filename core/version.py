@@ -4,4 +4,4 @@ Must equal `ui/controller.APP_VERSION` (tests/test_v134_version.py checks it): w
 change both.
 """
 
-APP_VERSION = "1.3.5"
+APP_VERSION = "1.3.6"

@@ -1,0 +1,1023 @@
+{
+ "groups": [
+  {
+   "id": "auto",
+   "title": "自动完成",
+   "subtitle": "视频和章节检测总是自动完成；这里决定课件、作业和课堂活动",
+   "icon": "",
+   "fields": [
+    {
+     "id": "common.auto_documents",
+     "section": "common",
+     "key": "auto_documents",
+     "type": "switch",
+     "label": "课件 / 文档",
+     "hint": "章节里的课件、教案等打开一次，学习通即记为完成",
+     "default": "true"
+    },
+    {
+     "id": "common.auto_live",
+     "section": "common",
+     "key": "auto_live",
+     "type": "switch",
+     "label": "直播",
+     "hint": "按直播的时长逐分钟观看（1 倍速，一场直播要等它的时长那么久）；还没开始或没有回放的直播会提醒你",
+     "default": "true"
+    },
+    {
+     "id": "common.parallel_media",
+     "section": "common",
+     "key": "parallel_media",
+     "type": "switch",
+     "label": "同时看多个视频",
+     "hint": "默认一次只看一个视频（章节检测、课件等照常并行）。开启后不同章节的视频同时播放，更快，但学习通可能判定异常并清掉已看的进度（回溯）",
+     "default": "false"
+    },
+    {
+     "id": "common.auto_homework",
+     "section": "common",
+     "key": "auto_homework",
+     "type": "switch",
+     "label": "作业",
+     "hint": "每次运行都会查看每门课的“作业”栏目，未完成的用答题来源自动作答",
+     "default": "true"
+    },
+    {
+     "id": "common.homework_submit",
+     "section": "common",
+     "key": "homework_submit",
+     "type": "switch",
+     "label": "作业自动提交",
+     "hint": "关闭后只保存答案，到学习通检查后自己提交",
+     "default": "true",
+     "show": {
+      "key": "common.auto_homework",
+      "on": true
+     }
+    },
+    {
+     "id": "common.watch_activities",
+     "section": "common",
+     "key": "watch_activities",
+     "type": "switch",
+     "label": "提醒随堂练习和课堂任务",
+     "hint": "发现正在进行的随堂练习或课堂任务时立即推送提醒（这两类需要你自己完成）",
+     "default": "true"
+    },
+    {
+     "id": "common.hot_update",
+     "section": "common",
+     "key": "hot_update",
+     "type": "switch",
+     "label": "自动更新任务规则",
+     "hint": "学习通接口变化时，不用重装就能拿到修复；只接受开发者签名的规则",
+     "default": "true"
+    }
+   ]
+  },
+  {
+   "id": "tiku",
+   "title": "答题来源",
+   "subtitle": "章节检测用题库还是 AI 找答案",
+   "icon": "",
+   "fields": [
+    {
+     "id": "tiku.provider",
+     "section": "tiku",
+     "key": "provider",
+     "type": "providers",
+     "label": "答题方式",
+     "hint": "可多选，数字是查询顺序：前一个找不到再用下一个",
+     "default": "",
+     "options": [
+      {
+       "value": "TikuYanxi",
+       "kind": "tiku",
+       "label": "言溪题库",
+       "hint": "需要 TOKEN"
+      },
+      {
+       "value": "TikuLike",
+       "kind": "tiku",
+       "label": "LIKE 知识库",
+       "hint": "需要 TOKEN，支持联网和识图"
+      },
+      {
+       "value": "TikuGo",
+       "kind": "tiku",
+       "label": "GO 题",
+       "hint": "网课小工具题库"
+      },
+      {
+       "value": "TikuAdapter",
+       "kind": "tiku",
+       "label": "TikuAdapter",
+       "hint": "自建的开源题库服务"
+      },
+      {
+       "value": "AI",
+       "kind": "ai",
+       "label": "AI 大模型",
+       "hint": "DeepSeek、通义千问、Kimi、硅基流动等"
+      },
+      {
+       "value": "SiliconFlow",
+       "kind": "ai",
+       "label": "硅基流动（旧版设置）",
+       "hint": "新配置请在“AI 大模型”里选择硅基流动",
+       "legacy": true
+      }
+     ],
+     "modes": [
+      {
+       "value": "none",
+       "label": "不查找",
+       "hint": "不使用题库或 AI，找不到答案的题目随机作答"
+      },
+      {
+       "value": "tiku",
+       "label": "题库",
+       "hint": "在题库中搜索题目，按选择顺序查询"
+      },
+      {
+       "value": "ai",
+       "label": "AI 大模型",
+       "hint": "让大模型读题作答：选一个服务商，填上它的 API Key 就能用"
+      },
+      {
+       "value": "both",
+       "label": "题库 + AI",
+       "hint": "先查题库，题库找不到的题再交给 AI"
+      }
+     ]
+    },
+    {
+     "id": "tiku.",
+     "section": "tiku",
+     "key": "",
+     "type": "heading",
+     "label": "言溪 / LIKE 知识库",
+     "hint": "",
+     "default": "",
+     "show": {
+      "key": "tiku.provider",
+      "has": [
+       "TikuYanxi",
+       "TikuLike"
+      ]
+     }
+    },
+    {
+     "id": "tiku.tokens",
+     "section": "tiku",
+     "key": "tokens",
+     "type": "secret",
+     "label": "TOKEN",
+     "hint": "多个用英文逗号隔开，按顺序使用",
+     "default": "",
+     "show": {
+      "key": "tiku.provider",
+      "has": [
+       "TikuYanxi",
+       "TikuLike"
+      ]
+     }
+    },
+    {
+     "id": "tiku.likeapi_model",
+     "section": "tiku",
+     "key": "likeapi_model",
+     "type": "text",
+     "label": "LIKE 模型",
+     "hint": "例如 glm-4.5-air",
+     "default": "glm-4.5-air",
+     "show": {
+      "key": "tiku.provider",
+      "has": [
+       "TikuLike"
+      ]
+     }
+    },
+    {
+     "id": "tiku.likeapi_search",
+     "section": "tiku",
+     "key": "likeapi_search",
+     "type": "switch",
+     "label": "联网搜索",
+     "hint": "",
+     "default": "false",
+     "show": {
+      "key": "tiku.provider",
+      "has": [
+       "TikuLike"
+      ]
+     }
+    },
+    {
+     "id": "tiku.likeapi_vision",
+     "section": "tiku",
+     "key": "likeapi_vision",
+     "type": "switch",
+     "label": "识别图片",
+     "hint": "能读取题目里的图片",
+     "default": "true",
+     "show": {
+      "key": "tiku.provider",
+      "has": [
+       "TikuLike"
+      ]
+     }
+    },
+    {
+     "id": "tiku.likeapi_retry",
+     "section": "tiku",
+     "key": "likeapi_retry",
+     "type": "switch",
+     "label": "请求失败时重试",
+     "hint": "",
+     "default": "true",
+     "show": {
+      "key": "tiku.provider",
+      "has": [
+       "TikuLike"
+      ]
+     }
+    },
+    {
+     "id": "tiku.likeapi_retry_times",
+     "section": "tiku",
+     "key": "likeapi_retry_times",
+     "type": "number",
+     "label": "最多重试次数",
+     "hint": "",
+     "default": "3",
+     "min": 1,
+     "max": 10,
+     "step": 1,
+     "decimals": 0,
+     "suffix": "次",
+     "show": [
+      {
+       "key": "tiku.provider",
+       "has": [
+        "TikuLike"
+       ]
+      },
+      {
+       "key": "tiku.likeapi_retry",
+       "on": true
+      }
+     ]
+    },
+    {
+     "id": "tiku.",
+     "section": "tiku",
+     "key": "",
+     "type": "heading",
+     "label": "GO 题",
+     "hint": "",
+     "default": "",
+     "show": {
+      "key": "tiku.provider",
+      "has": [
+       "TikuGo"
+      ]
+     }
+    },
+    {
+     "id": "tiku.go_authorization",
+     "section": "tiku",
+     "key": "go_authorization",
+     "type": "secret",
+     "label": "授权码",
+     "hint": "GO 题提供的 Authorization",
+     "default": "",
+     "show": {
+      "key": "tiku.provider",
+      "has": [
+       "TikuGo"
+      ]
+     }
+    },
+    {
+     "id": "tiku.go_min_interval",
+     "section": "tiku",
+     "key": "go_min_interval",
+     "type": "number",
+     "label": "请求间隔",
+     "hint": "两次请求之间至少等待多久",
+     "default": "1.0",
+     "min": 0,
+     "max": 30,
+     "step": 0.5,
+     "decimals": 1,
+     "suffix": "秒",
+     "show": {
+      "key": "tiku.provider",
+      "has": [
+       "TikuGo"
+      ]
+     }
+    },
+    {
+     "id": "tiku.go_retry_times",
+     "section": "tiku",
+     "key": "go_retry_times",
+     "type": "number",
+     "label": "最多重试次数",
+     "hint": "",
+     "default": "3",
+     "min": 1,
+     "max": 10,
+     "step": 1,
+     "decimals": 0,
+     "suffix": "次",
+     "show": {
+      "key": "tiku.provider",
+      "has": [
+       "TikuGo"
+      ]
+     }
+    },
+    {
+     "id": "tiku.go_retry_backoff",
+     "section": "tiku",
+     "key": "go_retry_backoff",
+     "type": "number",
+     "label": "重试等待",
+     "hint": "每次重试前等待的基准时间，之后逐次增加",
+     "default": "1.2",
+     "min": 0,
+     "max": 10,
+     "step": 0.1,
+     "decimals": 1,
+     "suffix": "秒",
+     "show": {
+      "key": "tiku.provider",
+      "has": [
+       "TikuGo"
+      ]
+     }
+    },
+    {
+     "id": "tiku.",
+     "section": "tiku",
+     "key": "",
+     "type": "heading",
+     "label": "TikuAdapter",
+     "hint": "",
+     "default": "",
+     "show": {
+      "key": "tiku.provider",
+      "has": [
+       "TikuAdapter"
+      ]
+     }
+    },
+    {
+     "id": "tiku.url",
+     "section": "tiku",
+     "key": "url",
+     "type": "text",
+     "label": "服务地址",
+     "hint": "例如 http://127.0.0.1:8060/adapter-service/search",
+     "default": "",
+     "show": {
+      "key": "tiku.provider",
+      "has": [
+       "TikuAdapter"
+      ]
+     }
+    },
+    {
+     "id": "tiku.",
+     "section": "tiku",
+     "key": "",
+     "type": "heading",
+     "label": "AI 大模型",
+     "hint": "",
+     "default": "",
+     "show": {
+      "key": "tiku.provider",
+      "has": [
+       "AI"
+      ]
+     }
+    },
+    {
+     "id": "tiku.",
+     "section": "tiku",
+     "key": "",
+     "type": "aiprovider",
+     "label": "服务商",
+     "hint": "",
+     "default": "",
+     "show": {
+      "key": "tiku.provider",
+      "has": [
+       "AI"
+      ]
+     }
+    },
+    {
+     "id": "tiku.custom_providers",
+     "section": "tiku",
+     "key": "custom_providers",
+     "type": "hidden",
+     "label": "自定义服务商",
+     "hint": "",
+     "default": ""
+    },
+    {
+     "id": "tiku.endpoint",
+     "section": "tiku",
+     "key": "endpoint",
+     "type": "text",
+     "label": "接口地址",
+     "hint": "通常要带 /v1，例如 https://api.example.com/v1",
+     "default": "",
+     "show": [
+      {
+       "key": "tiku.provider",
+       "has": [
+        "AI"
+       ]
+      },
+      {
+       "key": "tiku.endpoint",
+       "unlisted": true
+      }
+     ]
+    },
+    {
+     "id": "tiku.key",
+     "section": "tiku",
+     "key": "key",
+     "type": "secret",
+     "label": "API Key",
+     "hint": "在服务商的网站创建（点上面的“获取 API Key”）；本机运行的模型可以留空",
+     "default": "",
+     "show": {
+      "key": "tiku.provider",
+      "has": [
+       "AI"
+      ]
+     }
+    },
+    {
+     "id": "tiku.",
+     "section": "tiku",
+     "key": "",
+     "type": "modelpicker",
+     "label": "选择模型",
+     "hint": "",
+     "default": "",
+     "show": {
+      "key": "tiku.provider",
+      "has": [
+       "AI"
+      ]
+     }
+    },
+    {
+     "id": "tiku.model",
+     "section": "tiku",
+     "key": "model",
+     "type": "text",
+     "label": "模型名称",
+     "hint": "从上面的列表点一个，或者直接填写",
+     "default": "",
+     "show": {
+      "key": "tiku.provider",
+      "has": [
+       "AI"
+      ]
+     }
+    },
+    {
+     "id": "tiku.",
+     "section": "tiku",
+     "key": "",
+     "type": "aitest",
+     "label": "测试",
+     "hint": "",
+     "default": "",
+     "show": {
+      "key": "tiku.provider",
+      "has": [
+       "AI"
+      ]
+     }
+    },
+    {
+     "id": "tiku.",
+     "section": "tiku",
+     "key": "",
+     "type": "backupproviders",
+     "label": "备用服务商",
+     "hint": "",
+     "default": "",
+     "show": {
+      "key": "tiku.provider",
+      "has": [
+       "AI"
+      ]
+     }
+    },
+    {
+     "id": "tiku.backup_providers",
+     "section": "tiku",
+     "key": "backup_providers",
+     "type": "hidden",
+     "label": "备用服务商",
+     "hint": "",
+     "default": ""
+    },
+    {
+     "id": "tiku.",
+     "section": "tiku",
+     "key": "",
+     "type": "more",
+     "label": "更多 AI 选项",
+     "hint": "本机模型、题目图片、代理、合并提问、请求间隔",
+     "default": "",
+     "show": {
+      "key": "tiku.provider",
+      "has": [
+       "AI",
+       "SiliconFlow"
+      ]
+     }
+    },
+    {
+     "id": "tiku.",
+     "section": "tiku",
+     "key": "",
+     "type": "localmodels",
+     "label": "本机模型",
+     "hint": "电脑：检测本机运行的模型；手机：检测局域网里的模型服务",
+     "default": "",
+     "show": {
+      "key": "tiku.provider",
+      "has": [
+       "AI"
+      ]
+     },
+     "more": true
+    },
+    {
+     "id": "tiku.image_mode",
+     "section": "tiku",
+     "key": "image_mode",
+     "type": "choice",
+     "label": "题目图片",
+     "hint": "题目或选项是图片时怎么交给 AI",
+     "default": "auto",
+     "options": [
+      {
+       "value": "auto",
+       "label": "自动（先直接识别，不支持就转成文字）"
+      },
+      {
+       "value": "direct",
+       "label": "AI 直接识别图片"
+      },
+      {
+       "value": "transcribe",
+       "label": "先把图片转成文字（含 LaTeX 公式）"
+      },
+      {
+       "value": "off",
+       "label": "不处理"
+      }
+     ],
+     "show": {
+      "key": "tiku.provider",
+      "has": [
+       "AI"
+      ]
+     },
+     "more": true
+    },
+    {
+     "id": "tiku.vision_model",
+     "section": "tiku",
+     "key": "vision_model",
+     "type": "text",
+     "label": "识图模型",
+     "hint": "把图片转成文字用的模型，要能看图，例如 qwen-vl-max、glm-4v-flash；留空则用上面的答题模型",
+     "default": "",
+     "show": [
+      {
+       "key": "tiku.provider",
+       "has": [
+        "AI"
+       ]
+      },
+      {
+       "key": "tiku.image_mode",
+       "ne": "off"
+      },
+      {
+       "key": "tiku.image_mode",
+       "ne": "direct"
+      }
+     ],
+     "more": true
+    },
+    {
+     "id": "tiku.vision_endpoint",
+     "section": "tiku",
+     "key": "vision_endpoint",
+     "type": "text",
+     "label": "识图模型接口地址",
+     "hint": "识图模型在另一家服务时填写，例如 https://dashscope.aliyuncs.com/compatible-mode/v1；留空则与答题模型相同",
+     "default": "",
+     "show": [
+      {
+       "key": "tiku.provider",
+       "has": [
+        "AI"
+       ]
+      },
+      {
+       "key": "tiku.image_mode",
+       "ne": "off"
+      },
+      {
+       "key": "tiku.image_mode",
+       "ne": "direct"
+      }
+     ],
+     "more": true
+    },
+    {
+     "id": "tiku.vision_key",
+     "section": "tiku",
+     "key": "vision_key",
+     "type": "secret",
+     "label": "识图模型 API Key",
+     "hint": "识图模型接口地址不同时填写",
+     "default": "",
+     "show": [
+      {
+       "key": "tiku.provider",
+       "has": [
+        "AI"
+       ]
+      },
+      {
+       "key": "tiku.image_mode",
+       "ne": "off"
+      },
+      {
+       "key": "tiku.image_mode",
+       "ne": "direct"
+      }
+     ],
+     "more": true
+    },
+    {
+     "id": "tiku.http_proxy",
+     "section": "tiku",
+     "key": "http_proxy",
+     "type": "text",
+     "label": "代理",
+     "hint": "可选，只在访问外网接口需要翻墙时填写，例如 http://127.0.0.1:7890。不要填模型服务自己的地址；接口在本机时会自动忽略",
+     "default": "",
+     "show": {
+      "key": "tiku.provider",
+      "has": [
+       "AI"
+      ]
+     },
+     "more": true
+    },
+    {
+     "id": "tiku.",
+     "section": "tiku",
+     "key": "",
+     "type": "heading",
+     "label": "硅基流动",
+     "hint": "",
+     "default": "",
+     "show": {
+      "key": "tiku.provider",
+      "has": [
+       "SiliconFlow"
+      ]
+     }
+    },
+    {
+     "id": "tiku.siliconflow_key",
+     "section": "tiku",
+     "key": "siliconflow_key",
+     "type": "secret",
+     "label": "API Key",
+     "hint": "",
+     "default": "",
+     "show": {
+      "key": "tiku.provider",
+      "has": [
+       "SiliconFlow"
+      ]
+     }
+    },
+    {
+     "id": "tiku.siliconflow_model",
+     "section": "tiku",
+     "key": "siliconflow_model",
+     "type": "text",
+     "label": "模型名称",
+     "hint": "例如 deepseek-ai/DeepSeek-V3",
+     "default": "deepseek-ai/DeepSeek-R1",
+     "show": {
+      "key": "tiku.provider",
+      "has": [
+       "SiliconFlow"
+      ]
+     }
+    },
+    {
+     "id": "tiku.siliconflow_endpoint",
+     "section": "tiku",
+     "key": "siliconflow_endpoint",
+     "type": "text",
+     "label": "接口地址",
+     "hint": "",
+     "default": "https://api.siliconflow.cn/v1/chat/completions",
+     "show": {
+      "key": "tiku.provider",
+      "has": [
+       "SiliconFlow"
+      ]
+     }
+    },
+    {
+     "id": "tiku.ai_batch",
+     "section": "tiku",
+     "key": "ai_batch",
+     "type": "number",
+     "label": "合并提问",
+     "hint": "同一份检测里几道题合成一次请求，请求次数和费用更少；设为 1 则每题单独问（含图片的题总是单独问）",
+     "default": "5",
+     "min": 1,
+     "max": 10,
+     "step": 1,
+     "decimals": 0,
+     "suffix": "题",
+     "show": {
+      "key": "tiku.provider",
+      "has": [
+       "AI"
+      ]
+     },
+     "more": true
+    },
+    {
+     "id": "tiku.min_interval_seconds",
+     "section": "tiku",
+     "key": "min_interval_seconds",
+     "type": "number",
+     "label": "大模型请求间隔",
+     "hint": "两次请求之间至少等待多久，0 表示不限制",
+     "default": "3",
+     "min": 0,
+     "max": 120,
+     "step": 1,
+     "decimals": 0,
+     "suffix": "秒",
+     "show": {
+      "key": "tiku.provider",
+      "has": [
+       "AI",
+       "SiliconFlow"
+      ]
+     },
+     "more": true
+    },
+    {
+     "id": "tiku.check_llm_connection",
+     "section": "tiku",
+     "key": "check_llm_connection",
+     "type": "switch",
+     "label": "运行前检查大模型连接",
+     "hint": "连接失败时会询问是否继续",
+     "default": "true",
+     "show": {
+      "key": "tiku.provider",
+      "has": [
+       "AI",
+       "SiliconFlow"
+      ]
+     },
+     "more": true
+    }
+   ]
+  },
+  {
+   "id": "answer",
+   "title": "答题",
+   "subtitle": "找到答案之后如何提交，以及判断题的识别",
+   "icon": "",
+   "fields": [
+    {
+     "id": "tiku.submit",
+     "section": "tiku",
+     "key": "submit",
+     "type": "switch",
+     "label": "达到覆盖率时提交",
+     "hint": "关闭则只保存答案，之后可以自己到学习通检查后提交。需要解锁下一章的章节必须提交",
+     "default": "true"
+    },
+    {
+     "id": "tiku.cover_rate",
+     "section": "tiku",
+     "key": "cover_rate",
+     "type": "percent",
+     "label": "最低题库覆盖率",
+     "hint": "查到答案的题目占比达到这个值才提交，否则只保存",
+     "default": "0.75",
+     "show": {
+      "key": "tiku.submit",
+      "on": true
+     }
+    },
+    {
+     "id": "tiku.delay",
+     "section": "tiku",
+     "key": "delay",
+     "type": "number",
+     "label": "查题间隔",
+     "hint": "每查一道题后等待的时间",
+     "default": "2.0",
+     "min": 0,
+     "max": 30,
+     "step": 0.5,
+     "decimals": 1,
+     "suffix": "秒"
+    },
+    {
+     "id": "common.work_redo_enabled",
+     "section": "common",
+     "key": "work_redo_enabled",
+     "type": "switch",
+     "label": "答错后自动重做",
+     "hint": "答错时带着错题信息再答一次；课程只允许作答一次时会保留已提交的成绩",
+     "default": "true"
+    },
+    {
+     "id": "common.work_max_retries",
+     "section": "common",
+     "key": "work_max_retries",
+     "type": "number",
+     "label": "最多重做次数",
+     "hint": "",
+     "default": "3",
+     "min": 1,
+     "max": 10,
+     "step": 1,
+     "decimals": 0,
+     "suffix": "次",
+     "show": {
+      "key": "common.work_redo_enabled",
+      "on": true
+     }
+    },
+    {
+     "id": "tiku.true_list",
+     "section": "tiku",
+     "key": "true_list",
+     "type": "text",
+     "label": "判断题“正确”的写法",
+     "hint": "英文逗号隔开，不要加空格或引号",
+     "default": "正确,对,√,是,true,t,1,yes,y"
+    },
+    {
+     "id": "tiku.false_list",
+     "section": "tiku",
+     "key": "false_list",
+     "type": "text",
+     "label": "判断题“错误”的写法",
+     "hint": "英文逗号隔开，不要加空格或引号",
+     "default": "错误,错,×,否,不对,不正确,false,f,0,no,n"
+    }
+   ]
+  },
+  {
+   "id": "notify",
+   "title": "通知推送",
+   "subtitle": "任务结束或出错时推送到手机",
+   "icon": "",
+   "fields": [
+    {
+     "id": "notification.provider",
+     "section": "notification",
+     "key": "provider",
+     "type": "choice",
+     "label": "推送服务",
+     "hint": "",
+     "default": "",
+     "options": [
+      {
+       "value": "",
+       "label": "不推送"
+      },
+      {
+       "value": "ServerChan",
+       "label": "Server酱"
+      },
+      {
+       "value": "Qmsg",
+       "label": "Qmsg酱"
+      },
+      {
+       "value": "Bark",
+       "label": "Bark"
+      },
+      {
+       "value": "Telegram",
+       "label": "Telegram"
+      }
+     ]
+    },
+    {
+     "id": "common.telemetry",
+     "section": "common",
+     "key": "telemetry",
+     "type": "hidden",
+     "label": "匿名使用统计",
+     "hint": "",
+     "default": "true"
+    },
+    {
+     "id": "notification.url",
+     "section": "notification",
+     "key": "url",
+     "type": "secret",
+     "label": "推送地址",
+     "hint": "服务提供的完整推送地址（含密钥），例如 Server酱的 https://sctapi.ftqq.com/<SendKey>.send",
+     "default": "",
+     "show": {
+      "key": "notification.provider",
+      "ne": ""
+     }
+    },
+    {
+     "id": "notification.tg_chat_id",
+     "section": "notification",
+     "key": "tg_chat_id",
+     "type": "text",
+     "label": "Chat ID",
+     "hint": "",
+     "default": "",
+     "show": {
+      "key": "notification.provider",
+      "eq": "Telegram"
+     }
+    }
+   ]
+  }
+ ],
+ "answer_modes": [
+  {
+   "value": "none",
+   "label": "不查找",
+   "hint": "不使用题库或 AI，找不到答案的题目随机作答"
+  },
+  {
+   "value": "tiku",
+   "label": "题库",
+   "hint": "在题库中搜索题目，按选择顺序查询"
+  },
+  {
+   "value": "ai",
+   "label": "AI 大模型",
+   "hint": "让大模型读题作答：选一个服务商，填上它的 API Key 就能用"
+  },
+  {
+   "value": "both",
+   "label": "题库 + AI",
+   "hint": "先查题库，题库找不到的题再交给 AI"
+  }
+ ],
+ "more_ai": [
+  "tiku.ai_batch",
+  "tiku.check_llm_connection",
+  "tiku.http_proxy",
+  "tiku.image_mode",
+  "tiku.min_interval_seconds",
+  "tiku.vision_endpoint",
+  "tiku.vision_key",
+  "tiku.vision_model"
+ ],
+ "display_only": [
+  "heading",
+  "localmodels",
+  "aiprovider",
+  "modelpicker",
+  "backupproviders",
+  "more",
+  "aitest"
+ ]
+}

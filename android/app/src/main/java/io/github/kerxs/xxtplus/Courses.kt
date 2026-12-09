@@ -64,7 +64,7 @@ object Courses {
         SettingsModel.save(ctx)
         state = "running"; error = ""
         val result = withContext(Dispatchers.IO) {
-            runCatching { JSONObject(PythonBridge.listCourses(ctx)) }
+            runCatching { JSONObject(TaskBridge.listCourses(ctx)) }
                 .getOrElse { JSONObject().put("ok", false).put("error", it.message ?: "识别失败") }
         }
         if (!result.optBoolean("ok")) {

@@ -1,0 +1,303 @@
+[
+ {
+  "fn": "course_list",
+  "input": "\n<div class=\"course\" id=\"c1\" info=\"i1\" roleid=\"3\">\n  <input class=\"clazzId\" value=\"111\"><input class=\"courseId\" value=\"222\">\n  <a href=\"https://x/visit?courseid=222&clazzid=111&cpi=999&ut=s\">x</a>\n  <span class=\"course-name\" title=\"高等数学\">高等数学</span>\n  <p class=\"margint10\" title=\"描述\"></p><p class=\"color3\" title=\"张老师\"></p>\n</div>\n<div class=\"course\" id=\"c2\" info=\"i2\" roleid=\"3\"><a class=\"not-open-tip\"></a>\n  <input class=\"clazzId\" value=\"1\"><input class=\"courseId\" value=\"2\"><a href=\"?cpi=1&\">x</a>\n  <span class=\"course-name\" title=\"未开放\"></span><p class=\"color3\" title=\"t\"></p></div>\n<div class=\"course\" id=\"c3\" info=\"i3\" roleid=\"3\">\n  <input class=\"clazzId\" value=\"333\"><input class=\"courseId\" value=\"444\">\n  <a href=\"https://x/visit?cpi=7&x=1\">x</a>\n  <span class=\"course-name\" title=\"大学英语 &amp; 写作\">大学英语</span><p class=\"color3\" title=\"李\"></p>\n</div>\n",
+  "expected": [
+   {
+    "id": "c1",
+    "info": "i1",
+    "roleid": "3",
+    "clazzId": "111",
+    "courseId": "222",
+    "cpi": "999",
+    "title": "高等数学",
+    "desc": "描述",
+    "teacher": "张老师"
+   },
+   {
+    "id": "c3",
+    "info": "i3",
+    "roleid": "3",
+    "clazzId": "333",
+    "courseId": "444",
+    "cpi": "7",
+    "title": "大学英语 & 写作",
+    "desc": "",
+    "teacher": "李"
+   }
+  ]
+ },
+ {
+  "fn": "course_folder",
+  "input": "<ul class=\"file-list\"><li fileid=\"5\"><input class=\"rename-input\" value=\"文件夹A\"></li>\n<li><input class=\"rename-input\" value=\"no\"></li><li fileid=\"6\"><input class=\"rename-input\" value=\"B\"></li></ul>",
+  "expected": [
+   {
+    "id": "5",
+    "rename": "文件夹A"
+   },
+   {
+    "id": "6",
+    "rename": "B"
+   }
+  ]
+ },
+ {
+  "fn": "course_point",
+  "input": "\n<div class=\"chapter_unit\"><ul>\n <li><div id=\"cur101\"><a class=\"clicktitle\">\n   1.1 第一节 </a><input class=\"knowledgeJobCount\" value=\"3\"></div></li>\n <li><div id=\"cur102\"><a class=\"clicktitle\">1.2 已完成</a><span class=\"bntHoverTips\">已完成</span></div></li>\n <li><div id=\"cur103\"><a class=\"clicktitle\">1.3 锁</a><span class=\"bntHoverTips\">完成上一章后解锁</span></div></li>\n <li><div class=\"noid\"><a class=\"clicktitle\">x</a></div></li>\n</ul></div>\n<div class=\"chapter_unit\"><ul><li><div id=\"cur201\"><a class=\"clicktitle\">2.1</a></div></li></ul></div>\n",
+  "expected": {
+   "hasLocked": true,
+   "points": [
+    {
+     "id": "101",
+     "title": "1.1 第一节",
+     "jobCount": "3",
+     "has_finished": false,
+     "need_unlock": false
+    },
+    {
+     "id": "102",
+     "title": "1.2 已完成",
+     "jobCount": 1,
+     "has_finished": true,
+     "need_unlock": false
+    },
+    {
+     "id": "103",
+     "title": "1.3 锁",
+     "jobCount": 1,
+     "has_finished": false,
+     "need_unlock": true
+    },
+    {
+     "id": "201",
+     "title": "2.1",
+     "jobCount": 1,
+     "has_finished": false,
+     "need_unlock": false
+    }
+   ]
+  }
+ },
+ {
+  "fn": "course_card",
+  "input": "<script>var mArg = {\"attachments\": [{\"jobid\": \"v1\", \"isPassed\": true, \"job\": true, \"type\": \"video\", \"mid\": \"m\"}, {\"jobid\": \"v2\", \"job\": true, \"type\": \"video\", \"mid\": \"m2\", \"objectId\": \"o2\", \"otherInfo\": \"nodeId_1-cpi_2&courseId=3\", \"property\": {\"name\": \"第一讲.mp4\", \"module\": \"insertvideo\", \"rt\": \"0.9\"}, \"playTime\": 12000, \"attDuration\": \"100\"}, {\"jobid\": \"v3\", \"job\": true, \"type\": \"video\", \"property\": {\"name\": \"坏.mp4\"}}, {\"jobid\": \"a1\", \"job\": true, \"type\": \"video\", \"mid\": \"m3\", \"property\": {\"name\": \"听力.MP3\"}}, {\"jobid\": \"d1\", \"job\": true, \"type\": \"document\", \"jtoken\": \"jt\", \"property\": {\"name\": \"讲义.pdf\", \"objectid\": \"od\"}}, {\"jobid\": \"w1\", \"job\": true, \"type\": \"workid\", \"enc\": \"e\", \"property\": {\"title\": \"章节测验\"}}, {\"jobid\": \"l1\", \"job\": true, \"type\": \"live\", \"property\": {\"title\": \"直播课\", \"liveId\": 77, \"streamName\": \"s\"}}, {\"id\": 991, \"job\": true, \"type\": \"\", \"property\": {\"liveId\": 1}}, {\"jobid\": \"f1\", \"job\": true, \"type\": \"attachment\", \"property\": {\"name\": \"课件.pptx\", \"module\": \"insertdoc\"}}, {\"jobid\": \"f2\", \"job\": true, \"type\": \"attachment\", \"mid\": \"mm\", \"property\": {\"title\": \"音频\", \"suffix\": \"mp3\"}}, {\"jobid\": \"q1\", \"job\": true, \"type\": \"questionnaire\", \"property\": {\"title\": \"问卷\"}}, {\"id\": 5, \"job\": true, \"type\": \"attachment\", \"property\": {\"module\": \"insertbook\", \"name\": \"书\"}}, {\"type\": \"read\", \"jobid\": \"r1\", \"property\": {\"title\": \"阅读\", \"id\": \"rid\", \"read\": false}}, {\"type\": \"read\", \"jobid\": \"r2\", \"property\": {\"read\": true}}, {\"jobid\": \"x\", \"job\": null, \"type\": \"video\"}], \"defaults\": {\"ktoken\": \"k\", \"cpi\": 5, \"knowledgeid\": 9}};</script>",
+  "expected": {
+   "jobs": [
+    {
+     "type": "video",
+     "media": "Video",
+     "jobid": "v2",
+     "name": "第一讲.mp4",
+     "otherinfo": "nodeId_1-cpi_2",
+     "mid": "m2",
+     "objectid": "o2",
+     "aid": "",
+     "playTime": 12000,
+     "rt": "0.9",
+     "attDuration": "100",
+     "attDurationEnc": "",
+     "videoFaceCaptureEnc": ""
+    },
+    {
+     "type": "video",
+     "media": "Audio",
+     "jobid": "a1",
+     "name": "听力.MP3",
+     "otherinfo": "",
+     "mid": "m3",
+     "objectid": "",
+     "aid": "",
+     "playTime": 0,
+     "rt": "",
+     "attDuration": "",
+     "attDurationEnc": "",
+     "videoFaceCaptureEnc": ""
+    },
+    {
+     "type": "document",
+     "name": "讲义.pdf",
+     "jobid": "d1",
+     "otherinfo": "",
+     "jtoken": "jt",
+     "mid": "",
+     "enc": "",
+     "aid": "",
+     "objectid": "od",
+     "file_label": "PDF"
+    },
+    {
+     "type": "workid",
+     "name": "章节测验",
+     "jobid": "w1",
+     "otherinfo": "",
+     "mid": "",
+     "enc": "e",
+     "aid": ""
+    },
+    {
+     "type": "live",
+     "jobid": "l1",
+     "name": "直播课",
+     "otherinfo": "",
+     "property": {
+      "title": "直播课",
+      "liveId": 77,
+      "streamName": "s"
+     },
+     "mid": "",
+     "objectid": "",
+     "aid": "",
+     "liveId": 77,
+     "streamName": "s"
+    },
+    {
+     "type": "live",
+     "jobid": "991",
+     "name": "未知直播",
+     "otherinfo": "",
+     "property": {
+      "liveId": 1
+     },
+     "mid": "",
+     "objectid": "",
+     "aid": "",
+     "liveId": 1,
+     "streamName": null
+    },
+    {
+     "type": "document",
+     "name": "课件.pptx",
+     "jobid": "f1",
+     "otherinfo": "",
+     "jtoken": "",
+     "mid": "",
+     "enc": "",
+     "aid": "",
+     "objectid": "",
+     "file_label": "PPT 课件"
+    },
+    {
+     "type": "video",
+     "media": "",
+     "jobid": "f2",
+     "name": "",
+     "otherinfo": "",
+     "mid": "mm",
+     "objectid": "",
+     "aid": "",
+     "playTime": 0,
+     "rt": "",
+     "attDuration": "",
+     "attDurationEnc": "",
+     "videoFaceCaptureEnc": ""
+    },
+    {
+     "type": "other",
+     "card_type": "questionnaire",
+     "jobid": "q1",
+     "name": "问卷",
+     "otherinfo": ""
+    },
+    {
+     "type": "other",
+     "card_type": "insertbook",
+     "jobid": "5",
+     "name": "书",
+     "otherinfo": ""
+    },
+    {
+     "title": "阅读",
+     "type": "read",
+     "id": "rid",
+     "jobid": "r1",
+     "jtoken": "",
+     "mid": "",
+     "otherinfo": "",
+     "enc": "",
+     "aid": ""
+    }
+   ],
+   "info": {
+    "ktoken": "k",
+    "mtEnc": "",
+    "reportTimeInterval": 60,
+    "defenc": "",
+    "cardid": "",
+    "cpi": 5,
+    "qnenc": "",
+    "knowledgeid": 9
+   }
+  }
+ },
+ {
+  "fn": "course_card",
+  "input": "<p>章节未开放</p>",
+  "expected": {
+   "jobs": [],
+   "info": {
+    "notOpen": true
+   }
+  }
+ },
+ {
+  "fn": "course_card",
+  "input": "<p>nothing</p>",
+  "expected": {
+   "jobs": [],
+   "info": {}
+  }
+ },
+ {
+  "fn": "questions",
+  "input": "\n<form id=\"f\"><input name=\"courseId\" value=\"1\"><input name=\"answer9\" value=\"x\"><input name=\"workRelationId\" value=\"77\">\n<input value=\"noname\"><input name=\"pyFlag\" value=\"\">\n<div class=\"TiMu singleQuesId\" data=\"100\"><div class=\"TiMu\" data=\"0\"></div>\n <div class=\"Zy_TItle\"><span>【单选题】</span>\n 1+1=?<img src=\"https://p.ananas.chaoxing.com/a.png\"><!-- c --></div>\n <ul><li aria-label=\"B 2选择\">B</li><li>A\n 1</li><li><img src=\"/x.png\"></li></ul></div>\n<div class=\"singleQuesId\" data=\"101\"><div class=\"TiMu\" data=\"3\"></div><div class=\"Zy_TItle\">判断\t对吗</div>\n <ul><li aria-label=\"对\"></li><li aria-label=\"错\"></li></ul></div>\n<div class=\"singleQuesId\" data=\"102\"><div class=\"TiMu\" data=\"9\"></div><div class=\"Zy_TItle\">怪题</div></div>\n</form>\n",
+  "expected": {
+   "fields": {
+    "courseId": "1",
+    "workRelationId": "77",
+    "pyFlag": ""
+   },
+   "questions": [
+    {
+     "id": "100",
+     "title": "【单选题】 1+1=?<img src=\"https://p.ananas.chaoxing.com/a.png\"> c ",
+     "options": "\nA 1\nB 2",
+     "type": "single",
+     "answerField": {
+      "answer100": "",
+      "answertype100": "0"
+     }
+    },
+    {
+     "id": "101",
+     "title": "判断对吗",
+     "options": "对\n错",
+     "type": "judgement",
+     "answerField": {
+      "answer101": "",
+      "answertype101": "3"
+     }
+    },
+    {
+     "id": "102",
+     "title": "怪题",
+     "options": "",
+     "type": "unknown",
+     "answerField": {
+      "answer102": "",
+      "answertype102": "9"
+     }
+    }
+   ],
+   "answerwqbid": "100,101,102,"
+  }
+ },
+ {
+  "fn": "questions",
+  "input": "<p>closed</p>",
+  "expected": {
+   "fields": {},
+   "questions": [],
+   "answerwqbid": ","
+  }
+ }
+]

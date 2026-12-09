@@ -1,0 +1,544 @@
+// 运行面板 (DashboardPage.qml): left column = state, parameters, task list, log; right = the
+// read-only visual panel (video / quiz).
+
+import { Theme, Icons } from "theme.slint";
+import { AppButton, IconButton, Card, StatTile, StatusPill, Label, Muted, Glyph, AppTextField, SpinBox, Select, Segmented, Choice } from "widgets.slint";
+import { Ctl, TaskItem, LogLine, QuestionItem } from "ctl.slint";
+import { ScrollView, ListView } from "std-widgets.slint";
+
+component BasicParams inherits Card {
+    title: "基本参数";
+    subtitle: Ctl.running ? "任务运行中，参数已锁定；停止后可修改" : "点击开始时自动保存";
+    icon: Icons.settings;
+    VerticalLayout {
+        spacing: 8px;
+        opacity: Ctl.running ? 0.6 : 1;
+        animate opacity { duration: Theme.normal; }
+        Muted { text: "课程 ID"; }
+        HorizontalLayout {
+            spacing: 8px;
+            AppTextField {
+                horizontal-stretch: 1;
+                enabled: !Ctl.running;
+                placeholder: "点“识别课程”自动读取，或手动填写；多个 ID 用英文逗号分隔，留空学习全部";
+                text: Ctl.course-list;
+                edited(t) => { Ctl.set-course-list(t); }
+            }
+            AppButton {
+                text: Ctl.detect-state == "running" ? "识别中…" : "识别课程";
+                glyph: Icons.search;
+                enabled: !Ctl.running && Ctl.detect-state != "running";
+                clicked => { Ctl.detect-courses(); }
+            }
+        }
+        if Ctl.course-names != "": Muted {
+            text: Ctl.course-names;
+            color: Ctl.course-names-error ? Theme.danger : Theme.muted;
+            wrap: no-wrap;
+            overflow: elide;
+        }
+        HorizontalLayout {
+            spacing: 14px;
+            VerticalLayout {
+                horizontal-stretch: 1;
+                spacing: 6px;
+                Muted { text: "视频速度（倍速已失效）"; }
+                Select {
+                    enabled: false;
+                    model: [{ value: "1", label: "1× · 倍速已失效" }];
+                    current: "1";
+                    current-label: "1× · 倍速已失效";
+                }
+            }
+            VerticalLayout {
+                horizontal-stretch: 1;
+                spacing: 6px;
+                Muted { text: "并行章节数"; }
+                SpinBox {
+                    enabled: !Ctl.running;
+                    minimum: 1;
+                    maximum: 8;
+                    value: Ctl.jobs;
+                    changed(v) => { Ctl.set-jobs(round(v)); }
+                }
+            }
+        }
+        Muted { text: "未开放章节"; }
+        Select {
+            enabled: !Ctl.running;
+            model: [
+                { value: "retry", label: "等待后重试（适合前置章节未完成）" },
+                { value: "continue", label: "跳过该章节，继续后续章节" },
+            ];
+            current: Ctl.notopen-action;
+            current-label: Ctl.notopen-action == "continue" ? "跳过该章节，继续后续章节" : "等待后重试（适合前置章节未完成）";
+            picked(v) => { Ctl.set-notopen(v); }
+        }
+    }
+}
+
+component TaskRow inherits Rectangle {
+    in property <TaskItem> item;
+    height: 46px;
+    border-radius: Theme.radius;
+    background: Theme.surface-alt;
+    property <color> c: item.status == "done" ? Theme.success : item.status == "failed" ? Theme.danger
+        : item.status == "pending" || item.status == "stopped" ? Theme.warning : Theme.accent;
+    HorizontalLayout {
+        padding-left: 10px;
+        padding-right: 10px;
+        spacing: 10px;
+        Glyph {
+            text: item.status == "done" ? Icons.check : item.status == "failed" ? Icons.warning
+                : item.status == "pending" ? Icons.clock : item.status == "stopped" ? Icons.stop : Icons.video;
+            color: c;
+            width: 16px;
+        }
+        VerticalLayout {
+            horizontal-stretch: 1;
+            alignment: center;
+            spacing: 4px;
+            HorizontalLayout {
+                Label {
+                    horizontal-stretch: 1;
+                    text: item.name;
+                    font-size: 12px;
+                    overflow: elide;
+                }
+                Muted {
+                    wrap: no-wrap;
+                    text: item.status == "done" ? "已完成" : item.status == "failed" ? "未完成"
+                        : item.status == "pending" ? "待确认" : item.status == "stopped" ? "已停止"
+                        : item.total == "" ? "进行中" : item.done + " / " + item.total;
+                }
+            }
+            Rectangle {
+                height: 4px;
+                border-radius: 2px;
+                background: Theme.border;
+                Rectangle {
+                    x: 0;
+                    width: parent.width * clamp(item.percent, 0, 100) / 100;
+                    border-radius: 2px;
+                    background: c;
+                    animate width { duration: Theme.normal; }
+                }
+            }
+        }
+    }
+}
+
+component TaskList inherits Card {
+    title: "任务列表";
+    subtitle: Ctl.tasks.length == 0 ? "开始运行后显示正在处理的视频和任务" : Ctl.tasks.length + " 项";
+    icon: Icons.list;
+    ListView {
+        min-height: 60px;
+        for t in Ctl.tasks: VerticalLayout {
+            padding-bottom: 6px;
+            TaskRow { item: t; }
+        }
+    }
+}
+
+component LogPanel inherits Card {
+    in-out property <bool> expanded: true;
+    title: "运行日志";
+    subtitle: Ctl.log-errors > 0 ? Ctl.log-errors + " 条错误" : "";
+    icon: Icons.log;
+    if expanded: VerticalLayout {
+        follow := Timer {
+            interval: 16ms;
+            running: true;
+            triggered => {
+                self.running = false;
+                log-list.content-y = min(0px, log-list.visible-height - log-list.content-height);
+            }
+        }
+        // follow the newest line while the user is at the bottom (scrolling up stops following)
+        log-list := ListView {
+            property <bool> stick: true;
+            property <int> count: Ctl.logs.length;
+            changed content-y => {
+                self.stick = self.content-y <= self.visible-height - self.content-height + 30px;
+            }
+            changed count => {
+                if self.stick {
+                    follow.running = true;
+                }
+            }
+            min-height: 80px;
+            for l in Ctl.logs: HorizontalLayout {
+                spacing: 8px;
+                padding-bottom: 3px;
+                Text {
+                    text: l.time;
+                    color: Theme.faint;
+                    font-family: Theme.mono-font;
+                    font-size: 11px;
+                    width: 56px;
+                    vertical-alignment: top;
+                }
+                Text {
+                    horizontal-stretch: 1;
+                    text: l.message;
+                    color: l.level == "INFO" || l.level == "DEBUG" ? Theme.text : Theme.level-color(l.level);
+                    font-family: Theme.ui-font;
+                    font-size: 12px;
+                    wrap: word-wrap;
+                }
+            }
+        }
+    }
+}
+
+component QuestionCard inherits Rectangle {
+    in property <QuestionItem> q;
+    border-radius: Theme.radius;
+    background: Theme.surface-alt;
+    property <bool> waiting: q.answer == "" && q.source == "";
+    VerticalLayout {
+        padding: 12px;
+        spacing: 6px;
+        HorizontalLayout {
+            spacing: 8px;
+            Rectangle {
+                width: 24px;
+                height: 20px;
+                border-radius: 4px;
+                background: Theme.accent-soft;
+                Label {
+                    text: q.index;
+                    font-size: 11px;
+                    color: Theme.accent;
+                    horizontal-alignment: center;
+                }
+            }
+            Muted {
+                text: q.qtype;
+                wrap: no-wrap;
+                horizontal-stretch: 1;
+            }
+            Rectangle {
+                height: 20px;
+                width: tag.preferred-width + 14px;
+                border-radius: 10px;
+                background: waiting ? Theme.surface : q.source == "random" ? Theme.warning-soft : q.origin == "ai" ? Theme.accent-soft : Theme.success-soft;
+                tag := Label {
+                    font-size: 11px;
+                    horizontal-alignment: center;
+                    color: waiting ? Theme.muted : q.source == "random" ? Theme.warning : q.origin == "ai" ? Theme.accent : Theme.success;
+                    text: waiting ? "查找中" : q.source == "random" ? "随机作答" : q.origin == "ai" ? "AI匹配" : "题库匹配";
+                }
+            }
+        }
+        Label {
+            text: q.title;
+            wrap: word-wrap;
+            font-size: 13px;
+        }
+        if q.options != "": Muted {
+            text: q.options;
+        }
+        if q.answer != "": HorizontalLayout {
+            spacing: 6px;
+            Muted {
+                text: "答案";
+                wrap: no-wrap;
+            }
+            Label {
+                horizontal-stretch: 1;
+                text: q.answer;
+                color: Theme.accent;
+                font-weight: 600;
+                wrap: word-wrap;
+            }
+        }
+    }
+}
+
+component Pager inherits HorizontalLayout {
+    in property <int> index;
+    in property <int> count;
+    callback pick(int);
+    spacing: 2px;
+    alignment: end;
+    IconButton {
+        glyph: Icons.left;
+        size: 26px;
+        enabled: index > 0;
+        clicked => { pick(index - 1); }
+    }
+    Muted {
+        text: (index + 1) + " / " + count;
+        wrap: no-wrap;
+        vertical-alignment: center;
+    }
+    IconButton {
+        glyph: Icons.right;
+        size: 26px;
+        enabled: index < count - 1;
+        clicked => { pick(index + 1); }
+    }
+}
+
+export component VisualPanel inherits Rectangle {
+    background: Theme.surface;
+    border-radius: Theme.radius-large;
+    border-width: 1px;
+    border-color: Theme.border;
+    in property <bool> suspended;
+    property <bool> show-video: !Ctl.showing-work && Ctl.preview-mode != "off";
+    VerticalLayout {
+        padding: Theme.pad;
+        spacing: 10px;
+        HorizontalLayout {
+            spacing: 8px;
+            Segmented {
+                model: [{ value: "video", label: "视频" }, { value: "work", label: "答题" }];
+                current: Ctl.showing-work ? "work" : "video";
+                picked(v) => { Ctl.show-panel(v == "work"); }
+            }
+            Rectangle { horizontal-stretch: 1; }
+            if !Ctl.showing-work && Ctl.preview-mode == "single" && Ctl.videos.length > 1: Pager {
+                index: Ctl.video-index;
+                count: Ctl.videos.length;
+                pick(i) => { Ctl.pick-video(i); }
+            }
+            if Ctl.showing-work && Ctl.work-count > 1: Pager {
+                index: Ctl.work-index;
+                count: Ctl.work-count;
+                pick(i) => { Ctl.pick-work(i); }
+            }
+            if !Ctl.showing-work: Segmented {
+                model: [{ value: "single", label: "单个" }, { value: "grid", label: "网格" }, { value: "off", label: "关闭" }];
+                current: Ctl.preview-mode;
+                picked(v) => { Ctl.set-preview-mode(v); }
+            }
+        }
+        // ---- video
+        if !Ctl.showing-work: Rectangle {
+            vertical-stretch: 1;
+            border-radius: Theme.radius;
+            background: Theme.sunken;
+            clip: true;
+            video-box := Rectangle {
+                // the WebView (a child window drawn above) is placed over this rectangle
+                property <bool> live: show-video && Ctl.videos.length > 0 && !suspended;
+                changed live => { report(); }
+                changed absolute-position => { report(); }
+                changed width => { report(); }
+                changed height => { report(); }
+                init => { report(); }
+                function report() {
+                    Ctl.video-area(self.absolute-position.x, self.absolute-position.y, self.width, self.height,
+                        self.live);
+                }
+            }
+            if Ctl.videos.length == 0 || Ctl.preview-mode == "off": VerticalLayout {
+                alignment: center;
+                spacing: 8px;
+                Glyph {
+                    text: Ctl.preview-mode == "off" ? Icons.hide : Icons.video;
+                    font-size: 34px;
+                    color: Theme.faint;
+                }
+                Muted {
+                    horizontal-alignment: center;
+                    text: Ctl.preview-mode == "off" ? "视频预览已关闭" : "开始运行后在这里显示正在观看的视频（静音、不可操作）";
+                }
+            }
+        }
+        if !Ctl.showing-work && Ctl.videos.length > 0 && Ctl.preview-mode != "off": HorizontalLayout {
+            spacing: 8px;
+            Label {
+                horizontal-stretch: 1;
+                text: Ctl.videos[Ctl.video-index].title;
+                overflow: elide;
+                font-weight: 600;
+            }
+            Muted {
+                wrap: no-wrap;
+                text: Ctl.videos[Ctl.video-index].message != "" ? Ctl.videos[Ctl.video-index].message : Ctl.videos[Ctl.video-index].progress;
+            }
+        }
+        // ---- quiz
+        if Ctl.showing-work: VerticalLayout {
+            vertical-stretch: 1;
+            spacing: 8px;
+            if Ctl.work-title == "": VerticalLayout {
+                vertical-stretch: 1;
+                alignment: center;
+                spacing: 8px;
+                Glyph {
+                    text: Icons.quiz;
+                    font-size: 34px;
+                    color: Theme.faint;
+                }
+                Muted {
+                    horizontal-alignment: center;
+                    text: "遇到章节检测时在这里显示题目和所填答案";
+                }
+            }
+            if Ctl.work-title != "": HorizontalLayout {
+                spacing: 8px;
+                Label {
+                    horizontal-stretch: 1;
+                    text: Ctl.work-title;
+                    font-weight: 600;
+                    overflow: elide;
+                }
+                StatusPill {
+                    text: Ctl.work-status;
+                    kind: Ctl.work-phase == "submitted" ? "done" : Ctl.work-phase == "failed" ? "error"
+                        : Ctl.work-phase == "saved" ? "waiting" : "running";
+                }
+            }
+            if Ctl.work-title != "": ListView {
+                vertical-stretch: 1;
+                for q in Ctl.work-questions: VerticalLayout {
+                    padding-bottom: 8px;
+                    QuestionCard { q: q; }
+                }
+            }
+        }
+    }
+}
+
+export component DashboardPage inherits Rectangle {
+    callback settings-requested();
+    callback stop-requested();
+    in property <bool> overlay-open;
+    HorizontalLayout {
+        spacing: Theme.gap;
+        left := VerticalLayout {
+            width: clamp(root.width * 0.44, 470px, 640px);
+            spacing: Theme.gap;
+            HorizontalLayout {
+                spacing: 10px;
+                VerticalLayout {
+                    horizontal-stretch: 1;
+                    spacing: 2px;
+                    Label {
+                        text: "运行面板";
+                        font-size: 22px;
+                        font-weight: 600;
+                    }
+                    Muted {
+                        text: Ctl.account-text;
+                        color: Ctl.account-configured ? Theme.muted : Theme.warning;
+                        wrap: no-wrap;
+                    }
+                }
+                VerticalLayout {
+                    alignment: center;
+                    StatusPill {
+                        text: Ctl.status;
+                        kind: Ctl.status-kind;
+                    }
+                }
+                if Ctl.running: VerticalLayout {
+                    alignment: center;
+                    AppButton {
+                    text: Ctl.paused ? "继续" : "暂停";
+                    glyph: Ctl.paused ? Icons.play : Icons.pause;
+                    kind: Ctl.paused ? "primary" : "warning";
+                    clicked => {
+                        if (Ctl.paused) { Ctl.resume(); } else { Ctl.pause(); }
+                    }
+                    }
+                }
+                if !Ctl.running: VerticalLayout {
+                    alignment: center;
+                    AppButton {
+                    text: "开始运行";
+                    glyph: Icons.play;
+                    kind: "primary";
+                    clicked => {
+                        if (!Ctl.account-configured) { root.settings-requested(); } else { Ctl.start(); }
+                    }
+                    }
+                }
+                if Ctl.running: VerticalLayout {
+                    alignment: center;
+                    AppButton {
+                    text: "停止";
+                    glyph: Icons.stop;
+                    kind: "danger";
+                    clicked => { root.stop-requested(); }
+                    }
+                }
+            }
+            if !Ctl.account-configured: Rectangle {
+                height: 50px;
+                border-radius: Theme.radius-large;
+                background: Theme.warning-soft;
+                border-width: 1px;
+                border-color: Theme.warning;
+                HorizontalLayout {
+                    padding-left: 16px;
+                    padding-right: 8px;
+                    spacing: 10px;
+                    Glyph {
+                        text: Icons.warning;
+                        color: Theme.warning;
+                        width: 16px;
+                    }
+                    Label {
+                        horizontal-stretch: 1;
+                        text: "还没有配置账号。请到“设置 → 账号”填写账号密码，或开启 cookies 登录。";
+                        font-size: 12px;
+                        overflow: elide;
+                    }
+                    VerticalLayout {
+                        alignment: center;
+                        AppButton {
+                            text: "去设置";
+                            glyph: Icons.right;
+                            clicked => { root.settings-requested(); }
+                        }
+                    }
+                }
+            }
+            HorizontalLayout {
+                spacing: 10px;
+                StatTile {
+                    label: "当前课程";
+                    icon: Icons.book;
+                    value: Ctl.current-course;
+                }
+                StatTile {
+                    label: "当前章节";
+                    icon: Icons.chapter;
+                    value: Ctl.current-chapter;
+                }
+                StatTile {
+                    label: "已完成任务";
+                    icon: Icons.check;
+                    value: Ctl.completed-count > 0 || Ctl.running ? Ctl.completed-count : "";
+                    placeholder: "0";
+                }
+                StatTile {
+                    label: "运行时长";
+                    icon: Icons.clock;
+                    value: Ctl.elapsed;
+                    placeholder: "00:00";
+                }
+            }
+            BasicParams { }
+            TaskList {
+                vertical-stretch: 1;
+                min-height: 150px;
+            }
+            LogPanel {
+                vertical-stretch: 2;
+                min-height: 160px;
+            }
+        }
+        VisualPanel {
+            horizontal-stretch: 1;
+            min-width: 320px;
+            suspended: root.overlay-open;
+        }
+    }
+}

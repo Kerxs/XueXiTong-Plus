@@ -1,14 +1,58 @@
 # Claude 项目交接说明
 
+## 长期维护规范（1.3.6 起，必须遵守）
+
+项目已进入长期维护阶段。Rust 重制完成后，不以增加产品功能为目标，以**稳定性、性能、安全性和可维护性**为核心。
+
+**原则**
+1. 不随意增加新功能，不改变成熟的用户操作流程。
+2. 优先修复真实问题，不为了重构而重构。
+3. Windows 和 Android 的核心业务逻辑保持一致（都在 `xxt-core`，平台代码只做适配）。
+4. 避免重复代码、过度抽象和不必要的依赖。
+5. 所有重要修改都要有对应测试（回归测试写在出问题的模块旁边）。
+6. 保持配置、用户数据和版本升级兼容（安装位置、注册表、`%APPDATA%\ChaoxingDesktop`、`config.ini` 的 `enc:v1:`、QSettings 位置、发行文件名）。
+
+**持续维护的领域**：模块解耦；后台线程、子进程和连接的生命周期（启动、停止、结束时回收）；网络请求的超时、重试和异常恢复；CPU、内存和长时间运行的表现；凭据保护、日志脱敏和更新安全；Windows / Android 兼容；自动化测试和 CI；文档、依赖和许可证。
+- 项目没有用 Tokio：网络是同步客户端 + `std::thread`。不要为了“异步化”引入 Tokio（不必要的依赖、无收益的重写）；规范里“异步任务与资源管理”指的就是上面这些线程、子进程和连接的管理。
+
+**每次提交前必须通过**：`pwsh rust\check.ps1`（`cargo fmt --check`、`cargo clippy --workspace --all-targets -D warnings`、`cargo test --workspace`、`cargo deny check` 依赖漏洞与许可证），以及 `python -m unittest discover -s tests`（旧代码仍是行为规格）。改了手机端还要在模拟器上跑 `connectedDebugAndroidTest`，发布前跑 `connectedReleaseAndroidTest "-Pxxtplus.testRelease=true"`。不允许未处理的关键错误（核心路径里不要新增 `unwrap()` / `expect()` 处理外部输入），不允许无理由 `#[ignore]` 或放宽断言；`deny.toml` 里忽略一条漏洞必须写明理由。
+
+**修改流程**：先读相关代码和架构 → 确认问题和影响范围 → 最小必要修改 → 加回归测试 → 完整检查 → 更新文档和 `CHANGELOG.md`（顶部“未发布”小节）→ 确认能从上一版本升级上来后再发布。
+
+**禁止**：无必要的大规模重写；为了代码简洁牺牲稳定性；未经验证直接改核心任务逻辑；删除旧配置兼容机制；未经授权收集用户数据（统计只收固定白名单里的数字，见下文“匿名统计”）；未经测试发布正式版本。提交、推送、发 Release、上传规则包都要用户同意。
+
 ## 产品范围
 
-- 产品名：学习通PLUS，Windows 桌面应用。
+- 产品名：学习通PLUS，Windows 桌面应用 + Android 应用。
 - 当前目标平台只有超星学习通。后续开发保持单平台，不加入其他网课平台入口。
-- 界面为 Qt Quick（QML）+ FluentWinUI3 样式，跟随系统浅色/深色，也可在设置里固定。
+- 界面（1.3.6 起）为 Slint（电脑）和 Jetpack Compose（手机），跟随系统浅色/深色，也可在设置里固定。1.3.5 及以前电脑版是 Qt Quick（QML）+ FluentWinUI3。
 - 首页左栏是仪表盘和基本参数，右栏是只读可视化面板（视频 / 答题）。可视化面板静音、不可操作。
 - Windows 用户数据路径 `%APPDATA%\ChaoxingDesktop` 是为兼容已有配置而保留的，修改前先确认迁移影响。
 
-## 代码结构
+## 1.3.6 起：Rust 版（当前发行的代码）
+
+1.3.6 把整个应用用 Rust 重写，源码在 `rust/`（cargo workspace，版本号在 `rust/Cargo.toml` 的 `[workspace.package] version`）。下面“代码结构”及之后各节描述的 Python / Qt 代码（`gui.py`、`ui/`、`api/`、`core/`、`main.py`、`installer/`、`packaging/*.spec`）是 1.3.5 及以前的实现：仍留在仓库里，作为改写时逐条对照的行为规格（各节里的规则 Rust 版都照搬了），也给旧版本的任务代码热更新渠道用；**新功能和修复改 `rust/`**，行为细节可以在这些 Python 代码和下面的说明里查到原因。
+
+| crate | 产物 | 内容 |
+| --- | --- | --- |
+| `xxt-core` | 库 | 任务核心，按 Python 文件一一移植：`chaoxing`（api/base.py）、`decode`、`answer`、`homework`、`live`、`captcha`、`images`、`manual`、`net`、`pause`、`notification`、`telemetry`、`log`（日志 + 脱敏）、`scheduler`（main.JobProcessor）、`run`（main.py）、`secret`（DPAPI / 安卓 AES-CTR+HMAC，`enc:v1:` 格式与旧版互通）、`settings` / `courses` / `account` / `aiproviders`（core/）、`schema` + `cloudmodels`（ui/advanced.py、ui/cloudmodels.py，数据在 `resource/schema.json`、`providers.json`）、`ocr`（用 `xxt-onnx` 跑 ddddocr 的 `common_old.onnx`，预处理与 Pillow 逐像素一致，feature `ocr`；模型以 `ocr/common_old.onnx.xz` 发行，内存里解压）、`rules`（签名规则包，见下）、`protocol`（worker 标准输出事件行）、`event`（`Event` 枚举：worker 写成旧格式的行，安卓转成 JSON） |
+| `xxt-onnx` | 库 | 手写的 ONNX 解释器，只支持验证码模型用到的 17 个算子（量化 CNN + com.microsoft 的 DynamicQuantizeLSTM），无依赖。输出与 onnxruntime 逐位相同（`xxt-core/tests/fixtures/ocr_ort/`，`make_fixtures.py` 生成），代替 tract（tract 有 28/400 个样本与 onnxruntime 不同）。换模型或升级 ddddocr 后重新生成这些样本 |
+| `xxt-worker` | 库 + 开发用 `chaoxing-worker.exe` | 任务进程：`--worker` / `--list-courses` / `--selftest`；标准输出事件行、标准输入回答、退出码 0/1/2 与 Python 版逐字一致。发行包里没有单独的 worker：`学习通PLUS.exe` 的 `main` 开头先调 `xxt_worker::dispatch`，界面以自己的 exe 加这些参数起任务进程；升级时安装程序删除旧的 `chaoxing-worker.exe` |
+| `xxt-desktop` | `学习通PLUS.exe` | Slint 界面（`ui/*.slint`，按 QML 逐页还原）；`worker.rs` 起子进程并解析输出；`preview.rs` 用 wry 在窗口里嵌 WebView2 子窗口放视频（每次显示都新建、隐藏就销毁，原因见下面“预览数据流”）；`videoproxy.rs`（ui/videoproxy.py）；`prefs.rs` 读写原 QSettings 注册表位置；`tray.rs`、`updater.rs`、`localmodels.rs`；`--uninstall`（或文件名是 `卸载学习通PLUS.exe`）时进入 `uninstall.rs`；`--worker` 等参数时是任务进程（见 `xxt-worker`） |
+| `xxt-uninstall` | `卸载学习通PLUS.exe` | 几百 KB 的启动器：在同目录运行 `学习通PLUS.exe --uninstall <原参数>`、等它结束、返回同一退出码（以前是主程序的完整副本，让 zip 大了一倍；注册表里的卸载命令不变） |
+| `xxt-winsetup` | 库 | 安装和卸载共用：注册表（`XXTPLUS_UNINSTALL_KEY` 可把 Uninstall 项名改成测试用的）、快捷方式、进程检查、WebView2 检测与安装、安装内容 `payload.rs`（格式同 1.3.0：JSON 头 + x86 BCJ/LZMA2 tar.xz + 尾部魔数） |
+| `xxt-setup` | `XueXiTong-Plus-Setup-<版本>.exe`、`xxt-pack` | Slint 安装程序（`--silent / --dir / --no-shortcuts / --no-deps / --extract <目录>`）；原地升级 1.3.5（删除 `_internal`）。发行的 Setup.exe 是 `xxt-setup-stub`（`stub.rs`，约 0.5 MB）加一条整体压缩的 tar.xz：第一项是安装界面 `.setup/xxt-setup.exe`，后面是应用文件（两者共用的 Slint / 核心代码因此只占一份）。启动器把安装界面解到 `%TEMP%\xxtplus-setup-*`，带 `--payload <Setup.exe>` 和原参数运行它，返回同一退出码后删除临时目录。`xxt-pack` 组装 `dist\学习通PLUS`、zip（zopfli Deflate，`.xz` 原样存放）和安装程序 |
+| `xxt-android` | `libxxtplus.so` | 手机的 JNI 桥（`bridge.rs` 对应原 `xxtplus_android.py`，`jni_exports.rs` 导出给 `NativeBridge`），见 `android/README.md` |
+
+- 体积：目标是安装程序、免安装 zip、APK 都 ≤ 15 MiB（1.3.6：12.3 / 13.4 / 14.6 MiB），且内容不能少。release 配置是 `opt-level = "z"` + 完整 LTO + `codegen-units = 1`，只有 `xxt-onnx` 用 `opt-level = 3`（验证码识别约 0.15 秒）；`panic = "unwind"` 不能改成 abort（JNI 导出和后台线程靠捕获 panic 保持进程不崩）。验证码模型两端都以 xz 发行（6.1 MB）。Slint 的排版库 parley_engine 打了补丁，不链接 ICU4X 的分词词典（约 2.2 MiB，`rust/patches/README.md`），升级 Slint 时先看那份说明。`build_windows.ps1` 和安卓 `cargoBuild` 用 `--remap-path-prefix` 把本机路径（用户名）从程序里去掉。加依赖后量一下三个包的大小；找体积来源用链接器 map（`cargo rustc --release -p xxt-desktop --bin xxt-desktop -- -C link-arg=/MAP:<文件>`）。
+- 构建：`pwsh -NoProfile -ExecutionPolicy Bypass -File .\build_windows.ps1`（cargo release 构建 → `xxt-pack` → `学习通PLUS.exe --selftest` → `setup --extract` 逐文件比哈希）。手机：`cd D:\Claude\xxtplus\android; .\gradlew.bat assembleRelease`（Gradle 的 `cargoBuild` 任务调用 cargo-ndk）。
+- 测试：`cd rust; cargo test --workspace`、`cargo clippy --workspace --all-targets -- -D warnings`。`xxt-core/examples/mock_server.rs` 是本机模拟学习通服务器；**debug 构建**里 `XXTPLUS_TEST_ORIGIN=http://127.0.0.1:<端口>` 把学习通的请求改发到它（发行版不认这个变量），可以端到端跑完整个调度器和界面。
+- 测试隔离照旧：`CHAOXING_DESKTOP_SETTINGS_ORG`、`XXTPLUS_TELEMETRY_URL=off`、`XXTPLUS_HOTFIX=off`（同时关规则包）、临时 `APPDATA`；测安装 / 卸载再加 `XXTPLUS_UNINSTALL_KEY` 和临时 `--dir`，卸载测试还要把 `USERPROFILE`（桌面快捷方式）和 `APPDATA` 都指到临时目录。**1.3.5 的安装程序不认 `XXTPLUS_UNINSTALL_KEY`**：测“从 1.3.5 升级”时它会写真正的 `Uninstall\XueXiTongPlus`（指向临时目录），测完先确认该项的 `InstallLocation` 是测试目录再删掉。`XXTPLUS_WINDOW_POS=20000,20000` 把窗口放到屏幕外，`uiscript.rs` 的 `winsnap=<文件>` 用 PrintWindow 截图（Slint 的 GL 表面截出来是黑的，WebView 正常）。
+- 版本号：改 `rust/Cargo.toml`，同时改安卓 `versionCode` / `versionName`；Python 的 `core/version.py` 和 `ui/controller.APP_VERSION` 保持一致（旧测试检查）。
+- **热更新改为签名规则包**（`xxt-core/src/rules.rs`）：常变的数据（视频上报盐值、阈值、重试次数等，内置默认值在 `xxt-core/resource/rules.json`）可以由签名规则包覆盖；逻辑变化发新版。渠道仍是 Release `hotfix-channel`，文件名 `rules-manifest.json` / `xxtplus-rules-<id>.json`（旧版看不到），同一把私钥签名，`seq` 不回退、撤回、适用版本、离线缓存、连续 3 次没读完课程列表就判坏，规则与旧的代码热更新相同。只接受内置规则里已有、且 JSON 类型相同的键。发布：`packaging\hotfix.py rules build pack.json --note "…"` → **用户同意后** `rules publish` 打印上传命令。设置开关仍是 `common.hot_update`（界面文字“自动更新任务规则”）。
+- 发行文件名、安装目录、注册表项、`%APPDATA%\ChaoxingDesktop`、QSettings 注册表位置都与 1.3.5 相同，1.3.5 的应用内更新会直接下载并运行 1.3.6 安装程序完成升级；改这些之前先想清楚旧版本怎么升级上来。
+
+## 代码结构（1.3.5 及以前的 Python 版）
 
 - `gui.py`：入口，创建 QGuiApplication 和 QML 引擎，设置 FluentWinUI3 样式，交给 `ui/startup.py`。
 - `ui/startup.py`：`StartupLoader`。先显示 `Splash.qml`，再在后台依次读取配置、检查运行组件、异步编译 `Main.qml`、异步创建主窗口，并把进度报告给启动画面。启动画面要等打字动画结束且加载完成才关闭，然后显示主窗口。交接动画：启动画面先让主窗口显示，再淡出卡片；`Main.qml` 的 `introLogo` 在屏幕中心（启动画面原位置）画同样的图标和文字，然后移动、缩小到导航栏左上角的 `brandIcon`（`brandRow` 在此期间隐藏）。只在显示过启动画面（`startup.splashShown`）且开启界面动画时运行。安卓版 `Splash.kt` 做同样的动画。
@@ -134,9 +178,10 @@ pwsh -NoProfile -ExecutionPolicy Bypass -File .\build_windows.ps1
 - 显示名称是“学习通 PLUS”（`DISPLAY_NAME` / `appName`，带空格）；`APP_NAME = "学习通PLUS"` 是身份名（安装目录、exe、快捷方式文件、QSettings 位置），不要改。
 - 推送服务 `Local`（本机通知）：`api.notification.set_local_handler` 注册后可用；安卓注册为系统通知，桌面未注册（选项只在手机上出现）。
 
-## 安卓版（`android/`，开发中）
+## 安卓版（`android/`）
 
-- Kotlin + Compose + Chaquopy，构建时从仓库根目录复制 `main.py`、`api/*.py`、`core/*.py`、`ui/output_parser.py`、`ui/advanced.py`、`ui/cloudmodels.py`，所以这些文件里不能引入 Qt、Windows 专用依赖或 multiprocessing。详见 `android/README.md`。
+- 1.3.6 起是正式版：Kotlin + Compose 界面，任务核心是 Rust 的 `libxxtplus.so`（`rust/crates/xxt-android`，经 `TaskBridge.kt` / `NativeBridge` 调用），不再用 Chaquopy 和 ONNX Runtime（验证码由 Rust 的 `xxt-onnx` 识别，模型在 APK 里是 `assets/ocr/common_old.onnx.xz`，`TaskBridge` 复制出来、核心在内存里解压）。发布包必须用正式签名，没有密钥时构建报错。手机设置与电脑版共用同一份表单，差异只有：检测局域网模型（代替本机模型）、推送默认系统通知；接口地址可以是 https 或局域网 http。详见 `android/README.md`。下面提到 Chaquopy、`xxtplus_android.py`、`CaptchaOcr.kt`、ONNX Runtime 的条目是 1.3.5 及以前的情况。
+- （1.3.5 及以前）Kotlin + Compose + Chaquopy，构建时从仓库根目录复制 `main.py`、`api/*.py`、`core/*.py`、`ui/output_parser.py`、`ui/advanced.py`、`ui/cloudmodels.py`，所以这些文件里不能引入 Qt、Windows 专用依赖或 multiprocessing。
 - 手机功能与桌面对齐：设置是二级菜单（`SettingsPages.kt`）、识别课程（`Courses.kt`）、检查更新（`Updater.kt`，.part 下载 + SHA-256 校验后交给系统安装器）、cookies 导入、数据与隐私、关于。引导：欢迎 > 免责声明 > 账号 > 答题来源 > 权限设置（推送不在引导里，手机默认本机通知）。
 - 后台被杀自动恢复：运行中 `TaskService` 返回 `START_STICKY` 并写 `files/run.json`（正常结束 / 停止时删除）。系统杀掉 :worker 后会重启服务（`onStartCommand` 收到 null intent），`restartAfterKill` 重新开始运行并记一条日志，最多 5 次；Android 12+ 若不允许后台启动前台服务则保留 run.json，界面提示点“开始运行”继续。已在模拟器上验证（kill -9 后约 1 秒重启）。
 - 稳定性：`TaskService` 运行时持有唤醒锁 + Wi-Fi 锁，记录网络断开/恢复；界面每 5 秒检查 `:worker` 进程，被系统杀掉时显示“已退出”。小屏（高度 < 640dp）运行面板整体可滚动。

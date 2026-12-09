@@ -1,0 +1,181 @@
+// Frame shared by the setup program and the uninstaller (Setup.qml / Uninstall.qml): left pane
+// with the brand and the steps (a marker slides to the current one), right side with a title bar
+// (drag to move, minimise, close), the pages and a button row.
+
+import { Theme, Icons } from "theme.slint";
+import { Glyph, Label, Muted, IconButton } from "widgets.slint";
+
+export component WizardPage inherits Rectangle {
+    in property <int> index;
+    in property <int> step;
+    property <bool> current: step == index;
+    opacity: current ? 1 : 0;
+    visible: self.opacity > 0.01;
+    x: current ? 0px : (index < step ? -40px : 40px);
+    animate opacity { duration: Theme.normal; easing: ease-out; }
+    animate x { duration: Theme.slow; easing: ease-out; }
+}
+
+// One line with a round icon (feature lists on the first page).
+export component Bullet inherits HorizontalLayout {
+    in property <string> glyph;
+    in property <string> text;
+    spacing: 10px;
+    Rectangle {
+        width: 28px;
+        height: 28px;
+        border-radius: 14px;
+        background: Theme.accent-soft;
+        Glyph {
+            text: glyph;
+            color: Theme.accent;
+            font-size: 13px;
+        }
+    }
+    Label {
+        text: root.text;
+        wrap: word-wrap;
+        horizontal-stretch: 1;
+    }
+}
+
+export component WizardFrame inherits Rectangle {
+    in property <string> subtitle;
+    in property <[string]> steps;
+    in property <int> step;
+    in property <bool> busy;
+    in property <string> close-tip: "关闭";
+    callback minimize();
+    callback close();
+    callback drag();
+    background: Theme.surface;
+    HorizontalLayout {
+        // ---------- left: brand + steps
+        Rectangle {
+            width: 250px;
+            background: Theme.pane;
+            VerticalLayout {
+                padding: 26px;
+                spacing: 6px;
+                Image {
+                    source: @image-url("assets/icon256.png");
+                    width: 64px;
+                    height: 64px;
+                    image-rendering: smooth;
+                }
+                Label {
+                    text: "学习通 PLUS";
+                    font-size: 20px;
+                    font-weight: 700;
+                    height: 34px;
+                    vertical-alignment: bottom;
+                }
+                Muted {
+                    text: root.subtitle;
+                }
+                Rectangle { height: 26px; }
+                Rectangle {
+                    height: root.steps.length * 34px;
+                    // sliding marker next to the current step
+                    Rectangle {
+                        x: 0;
+                        y: root.step * 34px + 8px;
+                        width: 3px;
+                        height: 18px;
+                        border-radius: 2px;
+                        background: Theme.accent;
+                        animate y { duration: Theme.normal; easing: ease-out; }
+                    }
+                    for name[i] in root.steps: HorizontalLayout {
+                        x: 14px;
+                        y: i * 34px;
+                        height: 34px;
+                        spacing: 10px;
+                        alignment: start;
+                        Rectangle {
+                            y: 7px;
+                            width: 20px;
+                            height: 20px;
+                            border-radius: 10px;
+                            background: i < root.step ? Theme.accent : (i == root.step ? Theme.accent-soft : transparent);
+                            border-width: 1px;
+                            border-color: i <= root.step ? Theme.accent : Theme.border-strong;
+                            animate background { duration: Theme.normal; }
+                            if i < root.step: Glyph {
+                                text: Icons.check;
+                                font-size: 10px;
+                                color: Theme.accent-text;
+                            }
+                            if i >= root.step: Text {
+                                text: i + 1;
+                                font-family: Theme.ui-font;
+                                font-size: 10px;
+                                font-weight: 600;
+                                color: i == root.step ? Theme.accent : Theme.muted;
+                                horizontal-alignment: center;
+                                vertical-alignment: center;
+                            }
+                        }
+                        Label {
+                            text: name;
+                            color: i == root.step ? Theme.text : Theme.muted;
+                            font-weight: i == root.step ? 600 : 400;
+                        }
+                    }
+                }
+                Rectangle { vertical-stretch: 1; }
+                Text {
+                    text: "基于开源项目 Samueli924/chaoxing\n遵循 GPL-3.0 协议";
+                    color: Theme.faint;
+                    font-family: Theme.ui-font;
+                    font-size: 11px;
+                    wrap: word-wrap;
+                }
+            }
+        }
+        // ---------- right: title bar + pages
+        Rectangle {
+            horizontal-stretch: 1;
+            TouchArea {
+                y: 0;
+                height: 44px;
+                pointer-event(e) => {
+                    if (e.kind == PointerEventKind.down && e.button == PointerEventButton.left) {
+                        root.drag();
+                    }
+                }
+            }
+            HorizontalLayout {
+                y: 6px;
+                height: 32px;
+                padding-right: 8px;
+                spacing: 2px;
+                alignment: end;
+                IconButton {
+                    glyph: Icons.minimize;
+                    tip: "最小化";
+                    clicked => { root.minimize(); }
+                }
+                IconButton {
+                    glyph: Icons.close;
+                    tip: root.close-tip;
+                    enabled: !root.busy;
+                    clicked => { root.close(); }
+                }
+            }
+            Rectangle {
+                x: 36px;
+                y: 44px;
+                width: parent.width - 72px;
+                height: parent.height - 44px;
+                clip: true;
+                @children
+            }
+        }
+    }
+    // hairline border (the window has no frame)
+    Rectangle {
+        border-width: 1px;
+        border-color: Theme.border;
+    }
+}

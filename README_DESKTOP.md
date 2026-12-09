@@ -7,7 +7,7 @@
 - **安装包（推荐）**：运行 `XueXiTong-Plus-Setup-<版本>.exe`，按向导选择安装位置和快捷方式。默认安装到当前用户（`%LOCALAPPDATA%\Programs\学习通PLUS`），不需要管理员权限。已安装时再次运行会升级，配置不受影响。
 - **运行组件**：视频预览需要 Microsoft Edge WebView2 运行时（Windows 11 已自带）。安装程序会检查，缺少时可从微软官网下载并安装（只下载微软签名的官方安装程序）；失败不影响安装，之后可在 https://developer.microsoft.com/microsoft-edge/webview2/ 手动安装。
 - **卸载**：在 Windows“设置 → 应用”里卸载 学习通PLUS，或双击安装目录里的 `卸载学习通PLUS.exe`。默认清除账号数据（账号密码和 cookies），取消勾选可保留；也可以删除整个配置目录（含设置和日志）。
-- **免安装**：解压 `XueXiTong-Plus-Windows-<版本>.zip` 的全部内容，双击 `学习通PLUS.exe`。请保持同目录中的 `chaoxing-worker.exe` 和 `_internal` 文件夹完整。免安装版不会自动安装 WebView2 运行时。
+- **免安装**：解压 `XueXiTong-Plus-Windows-<版本>.zip` 的全部内容，双击 `学习通PLUS.exe`。请保持同目录中的 `ocr` 文件夹完整（验证码识别模型）。免安装版不会自动安装 WebView2 运行时。
 
 ## 使用
 
@@ -47,8 +47,8 @@
 powershell -NoProfile -ExecutionPolicy Bypass -File .\build_windows.ps1
 ```
 
-图标以[学习通官方 App Store 图标](https://apps.apple.com/cn/app/%E5%AD%A6%E4%B9%A0%E9%80%9A/id977946724)为底图，并在左上角添加 PLUS 标识。发行包附带 ICO、PNG 和官方原图。
+图标以[学习通官方 App Store 图标](https://apps.apple.com/cn/app/%E5%AD%A6%E4%B9%A0%E9%80%9A/id977946724)为底图，并在左上角添加 PLUS 标识。
 
-脚本会在 `.build` 中准备便携 Python 和依赖，构建结果位于 `dist\学习通PLUS`，发行压缩包为 `dist\XueXiTong-Plus-Windows-<版本>.zip`。同时会生成安装包 `dist\XueXiTong-Plus-Setup-<版本>.exe`。
+需要 Rust（stable，x86_64-pc-windows-msvc）。脚本用 cargo 构建界面、任务进程和安装程序（源码在 `rust\`），构建结果位于 `dist\学习通PLUS`，发行压缩包为 `dist\XueXiTong-Plus-Windows-<版本>.zip`。同时会生成安装包 `dist\XueXiTong-Plus-Setup-<版本>.exe`。
 
 本程序基于开源项目 [Samueli924/chaoxing](https://github.com/Samueli924/chaoxing)，遵循 GPL-3.0 协议，禁止用于盈利。
