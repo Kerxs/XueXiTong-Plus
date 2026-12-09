@@ -294,16 +294,105 @@ pub fn schedule_folder_removal(dir: &Path) {
 /// Remove what an older version left that the new one does not have (1.3.5: the PyInstaller
 /// `_internal` folder with Qt and Python; up to 1.3.6's size work: chaoxing-worker.exe, now
 /// 学习通PLUS.exe itself).
-pub fn remove_old_files(dir: &Path) -> std::io::Result<()> {
+///
+/// An old version that started the installer from its in-app update may still be exiting, and
+/// antivirus or the search indexer may hold a file for a moment: Windows then refuses the delete
+/// ("拒绝访问。(os error 5)", seen updating 1.3.2). So each file is retried for up to `patience`, a
+/// read-only file loses its attribute first, and whatever still cannot be removed is moved aside
+/// (`_internal.old-<n>`) or, failing that, left for the new app to remove on its next start
+/// ([`remove_leftovers`]). The new version does not use these files, so they never fail the install.
+/// Returns false when something was left behind.
+pub fn remove_old_files(dir: &Path, patience: std::time::Duration) -> bool {
+    let deadline = std::time::Instant::now() + patience;
+    let mut clean = true;
     let internal = dir.join(OLD_INTERNAL);
-    if internal.exists() {
-        std::fs::remove_dir_all(&internal)?;
+    if internal.exists() && remove_tree(&internal, deadline).is_err() {
+        // a folder whose files are only held open (not loaded) can still be renamed
+        let aside = (1..100).map(|n| dir.join(format!("{OLD_INTERNAL}.old-{n}"))).find(|p| !p.exists());
+        if !aside.is_some_and(|a| std::fs::rename(&internal, a).is_ok()) {
+            clean = false;
+        }
+    }
+    let worker = dir.join(WORKER_EXE);
+    if worker.is_file() && remove_with_retry(&worker, deadline).is_err() {
+        clean = false;
+    }
+    clean
+}
+
+/// What [`remove_old_files`] could not remove at install time (`_internal`, `_internal.old-<n>`,
+/// chaoxing-worker.exe), removed by the new app in the background; errors are ignored (next start).
+pub fn remove_leftovers(dir: &Path) {
+    if !dir.join(MARKER).exists() {
+        return;
+    }
+    let deadline = std::time::Instant::now();
+    if let Ok(entries) = std::fs::read_dir(dir) {
+        for e in entries.flatten() {
+            let name = e.file_name().to_string_lossy().into_owned();
+            if name == OLD_INTERNAL || name.starts_with(&format!("{OLD_INTERNAL}.old-")) {
+                let _ = remove_tree(&e.path(), deadline);
+            }
+        }
     }
     let worker = dir.join(WORKER_EXE);
     if worker.is_file() {
-        std::fs::remove_file(&worker)?;
+        let _ = remove_with_retry(&worker, deadline);
     }
-    Ok(())
+}
+
+fn remove_tree(path: &Path, deadline: std::time::Instant) -> std::io::Result<()> {
+    let meta = std::fs::symlink_metadata(path)?;
+    if meta.is_dir() && !meta.file_type().is_symlink() {
+        let mut first_err = None;
+        for e in std::fs::read_dir(path)? {
+            if let Err(err) = e.and_then(|e| remove_tree(&e.path(), deadline)) {
+                first_err.get_or_insert(err);
+            }
+        }
+        if let Some(err) = first_err {
+            return Err(err);
+        }
+    }
+    remove_with_retry(path, deadline)
+}
+
+fn remove_with_retry(path: &Path, deadline: std::time::Instant) -> std::io::Result<()> {
+    loop {
+        let r = match std::fs::symlink_metadata(path) {
+            Ok(m) if m.is_dir() => std::fs::remove_dir(path),
+            Ok(m) => {
+                if m.permissions().readonly() {
+                    let mut p = m.permissions();
+                    #[allow(clippy::permissions_set_readonly_false)]
+                    p.set_readonly(false);
+                    let _ = std::fs::set_permissions(path, p);
+                }
+                std::fs::remove_file(path)
+            }
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(()),
+            Err(e) => Err(e),
+        };
+        match r {
+            Ok(()) => return Ok(()),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(()),
+            Err(e) if std::time::Instant::now() >= deadline => return Err(e),
+            Err(_) => std::thread::sleep(std::time::Duration::from_millis(250)),
+        }
+    }
+}
+
+/// Wait up to `patience` for the app's processes to end (an old version that started the installer
+/// from its in-app update is still closing). Returns the names still running.
+pub fn wait_for_app_exit(patience: std::time::Duration) -> Vec<String> {
+    let deadline = std::time::Instant::now() + patience;
+    loop {
+        let running = running_app_processes();
+        if running.is_empty() || std::time::Instant::now() >= deadline {
+            return running;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(500));
+    }
 }
 
 /// Free space on the drive that would hold `dir`, as "12.3 GB 可用".
@@ -349,12 +438,64 @@ mod tests {
         std::fs::create_dir_all(d.path().join(super::OLD_INTERNAL).join("x")).unwrap();
         std::fs::write(d.path().join(super::WORKER_EXE), b"old").unwrap();
         std::fs::write(d.path().join(super::APP_EXE), b"new").unwrap();
-        super::remove_old_files(d.path()).unwrap();
+        assert!(super::remove_old_files(d.path(), std::time::Duration::ZERO));
         assert!(!d.path().join(super::OLD_INTERNAL).exists());
         assert!(!d.path().join(super::WORKER_EXE).exists());
         assert!(d.path().join(super::APP_EXE).exists());
         // nothing to remove is fine
-        super::remove_old_files(d.path()).unwrap();
+        assert!(super::remove_old_files(d.path(), std::time::Duration::ZERO));
+    }
+
+    /// Updating 1.3.2 failed with "无法移除旧版本文件：拒绝访问。(os error 5)": read-only files are
+    /// removed, a file held open only for a moment is retried, and one that stays locked is moved
+    /// aside or left behind without failing the install; the new app removes it later.
+    #[test]
+    fn locked_or_read_only_old_files_do_not_fail_the_upgrade() {
+        use std::time::Duration;
+        let d = tempfile::tempdir().unwrap();
+        let internal = d.path().join(super::OLD_INTERNAL);
+        std::fs::create_dir_all(internal.join("PySide6")).unwrap();
+        let ro = internal.join("PySide6").join("Qt6Core.dll");
+        std::fs::write(&ro, b"old").unwrap();
+        let mut p = std::fs::metadata(&ro).unwrap().permissions();
+        p.set_readonly(true);
+        std::fs::set_permissions(&ro, p).unwrap();
+        assert!(super::remove_old_files(d.path(), Duration::ZERO));
+        assert!(!internal.exists(), "read-only files are removed too");
+
+        #[cfg(windows)]
+        {
+            use std::os::windows::fs::OpenOptionsExt;
+            // held without FILE_SHARE_DELETE for 600 ms (antivirus, an exiting process)
+            std::fs::create_dir_all(&internal).unwrap();
+            let f = internal.join("python313.dll");
+            std::fs::write(&f, b"old").unwrap();
+            let held = std::fs::OpenOptions::new().read(true).share_mode(1).open(&f).unwrap();
+            let release = std::thread::spawn(move || {
+                std::thread::sleep(Duration::from_millis(600));
+                drop(held);
+            });
+            assert!(super::remove_old_files(d.path(), Duration::from_secs(5)));
+            release.join().unwrap();
+            assert!(!internal.exists(), "retried until the file was free");
+
+            // held for good: the install goes on, the folder is left (or moved aside) for later
+            std::fs::create_dir_all(&internal).unwrap();
+            std::fs::write(&f, b"old").unwrap();
+            std::fs::write(d.path().join(super::MARKER), b"1.3.6").unwrap();
+            let held = std::fs::OpenOptions::new().read(true).share_mode(1).open(&f).unwrap();
+            let _ = super::remove_old_files(d.path(), Duration::from_millis(300));
+            assert!(d.path().join(super::MARKER).exists());
+            drop(held);
+            super::remove_leftovers(d.path());
+            let left: Vec<_> = std::fs::read_dir(d.path())
+                .unwrap()
+                .flatten()
+                .map(|e| e.file_name().to_string_lossy().into_owned())
+                .filter(|n| n.starts_with(super::OLD_INTERNAL))
+                .collect();
+            assert!(left.is_empty(), "the new app removes what was left: {left:?}");
+        }
     }
 
     use super::*;

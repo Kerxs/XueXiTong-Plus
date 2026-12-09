@@ -46,7 +46,8 @@ struct Options {
 /// The install itself (InstallWorker._install). `progress(fraction, text)`; Ok(warning) or Err.
 fn install(payload: &Path, o: &Options, progress: &mut dyn FnMut(f32, &str)) -> Result<String, String> {
     progress(0.0, "检查运行中的程序");
-    if !ws::running_app_processes().is_empty() {
+    // started by an old version's in-app update: give it time to close
+    if !ws::wait_for_app_exit(std::time::Duration::from_secs(20)).is_empty() {
         return Err("学习通 PLUS 正在运行，请先关闭程序（包括正在运行的任务）后重试。".into());
     }
     let target = &o.target;
@@ -54,7 +55,10 @@ fn install(payload: &Path, o: &Options, progress: &mut dyn FnMut(f32, &str)) -> 
     // the previous version's files go first so nothing stale is left behind
     if target.join(ws::MARKER).exists() || target.join(ws::APP_EXE).exists() {
         progress(0.02, "移除旧版本文件");
-        ws::remove_old_files(target).map_err(|e| format!("无法移除旧版本文件：{e}"))?;
+        if !ws::remove_old_files(target, std::time::Duration::from_secs(15)) {
+            // not needed by the new version; the app removes it on its next start
+            log("some old files are still in use: left for the app to remove");
+        }
     }
     let p = ws::payload::Payload::open(payload);
     let total = p.size;

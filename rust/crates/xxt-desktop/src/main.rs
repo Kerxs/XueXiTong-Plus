@@ -214,6 +214,8 @@ fn main() {
                 if xxt_winsetup::ensure_registered(&dir, app::APP_VERSION) {
                     gui_log("registered in Apps & features again");
                 }
+                // old files the installer could not remove while they were in use
+                xxt_winsetup::remove_leftovers(&dir);
             }
         });
     }
