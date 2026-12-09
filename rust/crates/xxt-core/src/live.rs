@@ -246,7 +246,8 @@ pub fn run_live(live: &mut Live, passed: Option<&dyn Fn() -> bool>, sleep: &dyn 
             }
         }
         for second in 0..REPORT_EVERY as i64 {
-            if sleep(1.0) {
+            // `sleep` returns false when a stop was requested (stop::sleep).
+            if !sleep(1.0) {
                 return LiveResult::Stopped;
             }
             pause::wait_if_paused();
@@ -270,6 +271,115 @@ mod tests {
         assert!(!accepted(r#"{"result":1,"data":{"accepted":false}}"#));
         assert!(accepted(r#"{"result":"1"}"#));
         assert!(!accepted("error"));
+    }
+
+    /// Ported from tests/test_v130_live.py (only mp4 replays on 学习通 hosts are previewed).
+    #[test]
+    fn only_mp4_on_chaoxing_hosts() {
+        let status = json!({"temp": {"data": {"duration": 60, "a": "http://s1.cldisk.com/x/replay.mp4?k=1",
+            "b": "https://zhibo.chaoxing.com/live/a.m3u8",
+            "c": ["https://s2.cldisk.com/y/replay.mp4", "https://evil.example/x.mp4"]}}});
+        assert_eq!(
+            preview_sources(&status),
+            ["https://s2.cldisk.com/y/replay.mp4", "http://s1.cldisk.com/x/replay.mp4?k=1"]
+        );
+        assert!(preview_sources(&json!({"temp": null})).is_empty());
+    }
+
+    fn live_job() -> Obj {
+        crate::manual::obj(json!({"property": {"liveId": "L1", "streamName": "S1", "vdoid": "V1",
+            "_jobid": "J1", "title": "第一讲直播"}}))
+    }
+
+    fn live_server(duration: i64, save: &'static str) -> crate::testsrv::Server {
+        use crate::testsrv::{Reply, Server};
+        Server::start(move |h| {
+            if h.path.contains("/ananas/live/liveinfo") {
+                Reply::json(&json!({"temp": {"data": {"duration": duration}}}))
+            } else if h.path.contains("/saveTimePc") {
+                Reply::ok(save)
+            } else {
+                Reply::new(404, "")
+            }
+        })
+    }
+
+    /// Ported from tests/test_v130_telemetry.py LiveTest.test_watched_minute_by_minute. Regression:
+    /// run_live treated stop::sleep's "slept the whole time" (true) as "stopped", so every live
+    /// stream ended after one second and its chapter failed.
+    #[test]
+    fn watched_minute_by_minute() {
+        let _g = crate::testsrv::lock();
+        crate::stop::reset();
+        let srv = live_server(125, "@success");
+        let _o = crate::testsrv::Origin::set(&srv);
+        let mut lv = Live::new(live_job(), "U".into(), "C".into(), "K".into(), "CO".into());
+        let slept = std::sync::atomic::AtomicUsize::new(0);
+        let r = run_live(&mut lv, None, &|_| {
+            slept.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            true
+        });
+        assert_eq!(r, LiveResult::Done);
+        assert!(lv.all_accepted);
+        let saves = srv.hits_to("/saveTimePc");
+        assert_eq!(saves.len(), 3, "125 s = 3 minutes, one report each");
+        assert_eq!(crate::testsrv::query(&saves[0].path, "streamName").as_deref(), Some("S1"));
+        assert_eq!(crate::testsrv::query(&saves[0].path, "userId").as_deref(), Some("U"));
+        assert_eq!(slept.load(std::sync::atomic::Ordering::SeqCst), 3 * REPORT_EVERY as usize);
+    }
+
+    /// A stop while waiting between reports ends the stream at once.
+    #[test]
+    fn a_stop_while_waiting_stops() {
+        let _g = crate::testsrv::lock();
+        crate::stop::reset();
+        let srv = live_server(600, "@success");
+        let _o = crate::testsrv::Origin::set(&srv);
+        let mut lv = Live::new(live_job(), "U".into(), "C".into(), "K".into(), "CO".into());
+        assert_eq!(run_live(&mut lv, None, &|_| false), LiveResult::Stopped);
+        assert_eq!(srv.hits_to("/saveTimePc").len(), 1);
+    }
+
+    /// test_no_status_is_left_to_the_user / test_refused_reports_stop_instead_of_pretending /
+    /// test_stops_early_when_the_platform_shows_it_finished.
+    #[test]
+    fn no_status_refused_reports_and_early_finish() {
+        let _g = crate::testsrv::lock();
+        crate::stop::reset();
+        let none = crate::testsrv::Server::start(|_| crate::testsrv::Reply::new(500, ""));
+        {
+            let _o = crate::testsrv::Origin::set(&none);
+            let mut lv = Live::new(live_job(), "U".into(), "C".into(), "K".into(), "CO".into());
+            assert_eq!(run_live(&mut lv, None, &|_| true), LiveResult::Unavailable);
+            assert!(none.hits_to("/saveTimePc").is_empty());
+        }
+        let refused = live_server(600, "error");
+        {
+            let _o = crate::testsrv::Origin::set(&refused);
+            let mut lv = Live::new(live_job(), "U".into(), "C".into(), "K".into(), "CO".into());
+            assert_eq!(run_live(&mut lv, None, &|_| true), LiveResult::Unavailable);
+            assert_eq!(refused.hits_to("/saveTimePc").len(), MAX_FAILURES as usize);
+            assert!(!lv.all_accepted);
+        }
+        let ok = live_server(3600, "@success");
+        {
+            let _o = crate::testsrv::Origin::set(&ok);
+            let mut lv = Live::new(live_job(), "U".into(), "C".into(), "K".into(), "CO".into());
+            let checks = std::sync::atomic::AtomicUsize::new(0);
+            let passed = || checks.fetch_add(1, std::sync::atomic::Ordering::SeqCst) >= 1;
+            assert_eq!(run_live(&mut lv, Some(&passed), &|_| true), LiveResult::Done);
+            // checked after minutes 5 and 10; the second check says finished
+            assert_eq!(ok.hits_to("/saveTimePc").len(), 10);
+        }
+    }
+
+    /// test_length: 125 s → 3 minutes; no length → 30.
+    #[test]
+    fn length_rounding_and_default() {
+        assert_eq!(live_minutes(&json!({"temp": {"data": {"duration": 125}}})), 3);
+        assert_eq!(live_minutes(&json!({"temp": {"data": {"duration": "60"}}})), 1);
+        assert_eq!(live_minutes(&json!({})), DEFAULT_MINUTES);
+        assert_eq!(live_minutes(&json!({"temp": null})), DEFAULT_MINUTES);
     }
 
     #[test]

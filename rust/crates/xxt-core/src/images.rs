@@ -163,3 +163,36 @@ pub fn user_content(text: &str, title: &str, options: &str) -> (Value, usize) {
     }
     (Value::Array(parts), images.len())
 }
+
+#[cfg(test)]
+mod tests {
+    //! Ported from tests/test_v134_fixes.py (ImageAddressTest) and test_images.py (urls).
+    use super::*;
+
+    #[test]
+    fn relative_address_is_completed() {
+        assert_eq!(
+            image_urls(r#"题目<img src="/ananas/ueditor/img/a.png">"#, ""),
+            ["https://mooc1.chaoxing.com/ananas/ueditor/img/a.png"]
+        );
+    }
+
+    #[test]
+    fn other_addresses_unchanged_deduplicated_and_capped() {
+        assert_eq!(
+            image_urls(
+                r#"<img src="//p.ananas.chaoxing.com/b.png"><img src="https://x.chaoxing.com/c.png">"#,
+                ""
+            ),
+            ["https://p.ananas.chaoxing.com/b.png", "https://x.chaoxing.com/c.png"]
+        );
+        // title and options both count; the same image once; at most MAX_IMAGES
+        let opts: String = (0..6).map(|i| format!(r#"<img src="https://x.chaoxing.com/{i}.png">"#)).collect();
+        let urls = image_urls(r#"<img src="https://x.chaoxing.com/0.png">"#, &opts);
+        assert_eq!(urls.len(), MAX_IMAGES);
+        assert_eq!(urls[0], "https://x.chaoxing.com/0.png");
+        assert_eq!(urls[1], "https://x.chaoxing.com/1.png");
+        // not an image address
+        assert!(image_urls(r#"<img src="javascript:x">"#, "").is_empty());
+    }
+}

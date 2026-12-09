@@ -88,9 +88,67 @@ pub fn solve(ua: &str) -> bool {
             return true;
         }
         warn!("验证码验证失败，正在重试...");
-        if crate::stop::sleep(2.0) {
+        if !crate::stop::sleep(2.0) {
             break;
         }
     }
     false
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::testsrv::{lock, Origin, Reply, Server};
+
+    /// Regression: `solve` broke out after the first failed try (stop::sleep returns true when it
+    /// slept the whole time), so a captcha was tried once instead of three times.
+    #[test]
+    fn three_tries_before_giving_up() {
+        let _g = lock();
+        crate::stop::reset();
+        let srv = Server::start(|_| Reply::new(404, ""));
+        let _o = Origin::set(&srv);
+        assert!(!solve("UA"));
+        assert_eq!(srv.hits_to(GET).len(), 3);
+        assert!(srv.hits_to(SUBMIT).is_empty(), "nothing to submit without a picture");
+    }
+
+    /// A picture that is not a PNG is not read; a recognised one is submitted and a 302 passes.
+    #[test]
+    fn png_is_read_and_a_redirect_passes() {
+        let root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+        let model = root.join("../../../.venv/Lib/site-packages/ddddocr/common_old.onnx");
+        if !model.exists() {
+            eprintln!("skip: no ddddocr model");
+            return;
+        }
+        crate::ocr::set_model_path(model);
+        let dir = root.join("tests/fixtures/ocr");
+        let expected: serde_json::Map<String, serde_json::Value> =
+            serde_json::from_str(&std::fs::read_to_string(dir.join("expected.json")).unwrap()).unwrap();
+        let (name, text) = expected.iter().next().unwrap();
+        let (png, text) = (std::fs::read(dir.join(name)).unwrap(), text.as_str().unwrap().to_string());
+        let _g = lock();
+        crate::stop::reset();
+        let want = text.clone();
+        let srv = Server::start(move |h| {
+            if h.path.contains(GET) {
+                Reply::ok(png.clone()).header("Content-Type", "image/png")
+            } else if crate::testsrv::query(&h.path, "ucode").as_deref() == Some(want.as_str()) {
+                Reply::new(302, "").header("Location", "https://mooc1.chaoxing.com/")
+            } else {
+                Reply::ok("wrong")
+            }
+        });
+        let _o = Origin::set(&srv);
+        assert!(solve("UA"));
+        let sub = srv.hits_to(SUBMIT);
+        assert_eq!(sub.len(), 1);
+        assert_eq!(crate::testsrv::query(&sub[0].path, "ucode"), Some(text));
+        assert_eq!(sub[0].header("User-Agent"), Some("UA"));
+
+        let html = Server::start(|_| Reply::ok("<html>").header("Content-Type", "text/html"));
+        let _o2 = Origin::set(&html);
+        assert!(!try_pass(&http::session(), "UA"));
+    }
 }

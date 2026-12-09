@@ -782,6 +782,78 @@ mod tests {
         assert!(!s.contains("张三") && !s.contains("13800000000") && !s.contains("https"), "{s}");
     }
 
+    /// Ported from tests/test_v130_telemetry.py. One test: the counters are process-wide.
+    #[test]
+    fn queue_whitelist_crashes_and_switching_off() {
+        // a release-mode test run would talk to the real collector: never from a test
+        if !upload_url().is_empty() {
+            return;
+        }
+        let dir = std::env::temp_dir().join(format!("xxtplus-telemetry-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let d = Some(dir.as_path());
+        let queue = |d: Option<&Path>| -> Vec<Value> {
+            std::fs::read(queue_path(d, Some("worker")))
+                .ok()
+                .and_then(|r| serde_json::from_slice(&r).ok())
+                .unwrap_or_default()
+        };
+
+        configure(true, d, "worker");
+        count("video.ok");
+        count("高等数学"); // course names are never a key
+        count("video.OK");
+        save("run");
+        let stats = load(d);
+        assert_eq!(stats["counts"]["video.ok"], 1);
+        assert_eq!(stats["counts"]["runs"], 1);
+        assert!(stats["counts"].as_object().unwrap().keys().all(|k| ok_key(k)), "{stats:?}");
+        let q = queue(d);
+        assert_eq!(q.len(), 1);
+        assert_eq!(q[0]["counts"]["video.ok"], 1);
+        // no address in a development build: nothing is sent, the report waits
+        assert_eq!(pending(d), 1);
+
+        // the queue is bounded
+        for _ in 0..MAX_QUEUE + 10 {
+            count("video.ok");
+            save("run");
+        }
+        assert_eq!(pending(d), MAX_QUEUE);
+
+        // crashes: type, scrubbed message, frames inside the program
+        record_crash(
+            "ValueError",
+            r"C:\Users\张三\cookies.txt 13800000000 https://x.chaoxing.com/a?uid=1",
+            &["src/scheduler.rs:120".into()],
+            "worker.crash",
+        );
+        let crash = queue(d).last().unwrap()["crash"].clone();
+        let msg = crash["message"].as_str().unwrap();
+        assert!(
+            !msg.contains("张三") && !msg.contains("13800000000") && !msg.contains("chaoxing.com"),
+            "{msg}"
+        );
+        assert_eq!(crash["frames"], json!(["src/scheduler.rs:120"]));
+
+        // clearing gives a new install id
+        let id = install_id(d, true);
+        clear(d);
+        assert_ne!(install_id(d, true), id);
+
+        // switched off: what was waiting is deleted and nothing new is written
+        configure(false, d, "worker");
+        assert_eq!(pending(d), 0);
+        assert!(!path(d).exists());
+        count("video.ok");
+        save("run");
+        record_crash("X", "y", &[], "worker.crash");
+        assert_eq!(pending(d), 0);
+        assert!(!path(d).exists());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
     #[test]
     fn pinned_cert_parses() {
         assert!(pem_der(TELEMETRY_CERT).len() > 300);

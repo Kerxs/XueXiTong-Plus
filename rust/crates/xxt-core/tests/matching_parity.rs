@@ -34,6 +34,10 @@ fn text_helpers_match() {
     for c in f["best"].as_array().unwrap() {
         assert_eq!(m::best_option_by_similarity(s(&c[0]), &options, 0.8), s(&c[1]), "best {:?}", c[0]);
     }
+    for c in f["best_cases"].as_array().unwrap() {
+        let options: Vec<String> = c[1].as_array().unwrap().iter().map(|v| s(v).to_string()).collect();
+        assert_eq!(m::best_option_by_similarity(s(&c[0]), &options, 0.8), s(&c[2]), "best {:?}", c[0]);
+    }
     for c in f["normalize_text"].as_array().unwrap() {
         assert_eq!(m::normalize_text(s(&c[0])), s(&c[1]));
     }

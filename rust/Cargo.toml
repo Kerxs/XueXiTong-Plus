@@ -4,7 +4,7 @@ members = ["crates/xxt-core", "crates/xxt-onnx", "crates/xxt-worker", "crates/xx
 exclude = ["patches/parley_engine"]
 
 [workspace.package]
-version = "1.3.6"
+version = "1.3.7"
 edition = "2021"
 license = "GPL-3.0"
 

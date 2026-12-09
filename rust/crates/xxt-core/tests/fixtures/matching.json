@@ -82,6 +82,26 @@
   "C、邓小平理论",
   "D 三个代表"
  ],
+ "best_cases": [
+  [
+   "段落层级",
+   [
+    "A 段落层次",
+    "B 情绪布局"
+   ],
+   "A"
+  ],
+  [
+   "着力与战争的人的刻画",
+   [
+    "A 着力渲染悲壮的战斗氛围 ",
+    "B 能够跳出真人真事的局限 ",
+    "C 能够跳出战斗过程的局限 ",
+    "D 着力于战争中的人的刻画 "
+   ],
+   "D"
+  ]
+ ],
  "normalize_text": [
   [
    "A. 骨干（结构）",
@@ -102,6 +122,18 @@
   [
    "c) 选项【一】",
    "选项一"
+  ],
+  [
+   "⻣干结构",
+   "骨干结构"
+  ],
+  [
+   "骨干结构",
+   "骨干结构"
+  ],
+  [
+   "⾦",
+   "金"
   ]
  ],
  "normalize_chars": [
@@ -124,6 +156,18 @@
   [
    "c) 选项【一】",
    "c) 选项【一】"
+  ],
+  [
+   "⻣干结构",
+   "骨干结构"
+  ],
+  [
+   "骨干结构",
+   "骨干结构"
+  ],
+  [
+   "⾦",
+   "金"
   ]
  ],
  "subseq": [
@@ -153,6 +197,11 @@
    false
   ],
   [
+   "马克思",
+   "D ⻣干结构",
+   false
+  ],
+  [
    "毛思想",
    "A. 马克思主义",
    false
@@ -178,6 +227,11 @@
    false
   ],
   [
+   "毛思想",
+   "D ⻣干结构",
+   false
+  ],
+  [
    "xyz",
    "A. 马克思主义",
    false
@@ -203,6 +257,11 @@
    false
   ],
   [
+   "xyz",
+   "D ⻣干结构",
+   false
+  ],
+  [
    "⻣干",
    "A. 马克思主义",
    false
@@ -225,6 +284,41 @@
   [
    "⻣干",
    "骨干结构",
+   true
+  ],
+  [
+   "⻣干",
+   "D ⻣干结构",
+   true
+  ],
+  [
+   "骨干结构",
+   "A. 马克思主义",
+   false
+  ],
+  [
+   "骨干结构",
+   "B. 毛泽东思想",
+   false
+  ],
+  [
+   "骨干结构",
+   "C、邓小平理论",
+   false
+  ],
+  [
+   "骨干结构",
+   "D 三个代表",
+   false
+  ],
+  [
+   "骨干结构",
+   "骨干结构",
+   true
+  ],
+  [
+   "骨干结构",
+   "D ⻣干结构",
    true
   ]
  ],
@@ -381,6 +475,78 @@
   [
    "ABC",
    "ABC"
+  ],
+  [
+   "true",
+   "TRUE"
+  ],
+  [
+   "false",
+   "FALSE"
+  ],
+  [
+   "错误",
+   "FALSE"
+  ],
+  [
+   "T",
+   "TRUE"
+  ],
+  [
+   "F",
+   "FALSE"
+  ],
+  [
+   "1",
+   "TRUE"
+  ],
+  [
+   "0",
+   "FALSE"
+  ],
+  [
+   "Y",
+   "TRUE"
+  ],
+  [
+   "N",
+   "FALSE"
+  ],
+  [
+   "X",
+   "FALSE"
+  ],
+  [
+   "B",
+   "B"
+  ],
+  [
+   "a",
+   "A"
+  ],
+  [
+   "10",
+   "10"
+  ],
+  [
+   "B. 按 ESC 键",
+   "按ESC键"
+  ],
+  [
+   "按ESC键",
+   "按ESC键"
+  ],
+  [
+   "A、B、C",
+   "BC"
+  ],
+  [
+   "A,B,C",
+   "ABC"
+  ],
+  [
+   "",
+   ""
   ]
  ],
  "record_list": [
@@ -420,6 +586,62 @@
      "correct_answer": "",
      "correct": false,
      "parse_ok": true
+    }
+   ]
+  ],
+  [
+   "<div class=\"TiMu singleQuesId\" data=\"100\"><div class=\"Zy_TItle\"><div>题干</div></div><span>我的答案：</span><div class=\"fl answerCon\"> B </div><span>正确答案：</span><div class=\"fl answerCon\"> B </div></div>",
+   [
+    {
+     "id": "100",
+     "title": "",
+     "type_label": "",
+     "my_answer": "B",
+     "correct_answer": "B",
+     "correct": null,
+     "parse_ok": true
+    }
+   ]
+  ],
+  [
+   "<div class=\"TiMu singleQuesId\" data=\"100\"><div class=\"Zy_TItle\"><div>题干</div></div><span>我的答案：</span><div class=\"fl answerCon colorDeep\">A</div><span>正确答案：</span><div class=\"fl answerCon colorGreen\">B</div></div>",
+   [
+    {
+     "id": "100",
+     "title": "",
+     "type_label": "",
+     "my_answer": "A",
+     "correct_answer": "B",
+     "correct": null,
+     "parse_ok": true
+    }
+   ]
+  ],
+  [
+   "<div class=\"TiMu singleQuesId\" data=\"100\"><div class=\"Zy_TItle\"><div>题干</div></div><span>我的答案：</span><span class=\"colorRed\">true</span><span>正确答案：</span><span class=\"colorGreen\">对</span></div>",
+   [
+    {
+     "id": "100",
+     "title": "",
+     "type_label": "",
+     "my_answer": "true",
+     "correct_answer": "对",
+     "correct": null,
+     "parse_ok": true
+    }
+   ]
+  ],
+  [
+   "<div class=\"TiMu singleQuesId\" data=\"100\"><div class=\"Zy_TItle\"><div>题干</div></div><span>我的答案：</span><div class=\"fl answerCon\">A</div></div>",
+   [
+    {
+     "id": "100",
+     "title": "",
+     "type_label": "",
+     "my_answer": "A",
+     "correct_answer": "",
+     "correct": null,
+     "parse_ok": false
     }
    ]
   ],

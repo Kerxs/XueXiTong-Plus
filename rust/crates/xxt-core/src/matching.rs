@@ -484,3 +484,33 @@ pub fn classify_empty_work_page(status: u16, text: &str) -> &'static str {
         "empty"
     }
 }
+
+#[cfg(test)]
+mod tests {
+    //! Ported from tests/test_chapter_content.py (classification) and test_v129.py (graded pages).
+    use super::*;
+
+    const GRADED: &str = r#"<div class="TiMu newTiMu singleQuesId" data="1"><div class="Zy_TItle"><span class="newZy_TItle">【单选题】</span>题</div><div class="newAnswerBx"><div class="myAnswerBx"><span class="answerFont">我的答案：</span><div class="fl answerCon">C</div><div class="CorrectOrNot"><span class="marking_dui"></span></div></div></div></div>"#;
+    const FILLABLE: &str = r#"<form><div class="TiMu singleQuesId" data="1"></div><input type="hidden" name="answer1" value=""></form>"#;
+
+    #[test]
+    fn empty_work_pages_are_classified() {
+        assert_eq!(classify_empty_work_page(200, "<div>作业状态：待批阅</div>"), "submitted");
+        assert_eq!(classify_empty_work_page(200, "本次成绩 80 分"), "submitted");
+        assert_eq!(classify_empty_work_page(200, "该测验已截止"), "closed");
+        assert_eq!(classify_empty_work_page(200, "未到开始时间"), "closed");
+        assert_eq!(classify_empty_work_page(200, "<form></form>"), "empty");
+        assert_eq!(classify_empty_work_page(500, "已截止"), ""); // a real error stays an error
+    }
+
+    #[test]
+    fn graded_pages_are_detected() {
+        assert!(is_graded_work_page(
+            "https://mooc1.chaoxing.com/mooc-ans/work/selectWorkQuestionYiPiYue?x=1",
+            ""
+        ));
+        assert!(is_graded_work_page("https://mooc1.chaoxing.com/mooc-ans/api/work", GRADED));
+        assert!(!is_graded_work_page("https://mooc1.chaoxing.com/mooc-ans/api/work", FILLABLE));
+        assert!(!is_graded_work_page("", ""));
+    }
+}

@@ -92,3 +92,101 @@ pub fn retry<T>(what: &str, attempts: u32, mut f: impl FnMut() -> Result<T>) -> 
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    //! Ported from tests/test_network_recovery.py and test_v134_fixes.py (net.retry).
+    use super::*;
+    use crate::http::HttpError;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    use std::sync::Arc;
+
+    /// The probe override is global: these tests take turns.
+    static SERIAL: Lazy<Mutex<()>> = Lazy::new(|| Mutex::new(()));
+
+    fn network() -> TaskError {
+        TaskError::Http(HttpError::Network("connection failed".into()))
+    }
+
+    fn probe(answers: Vec<bool>) -> Arc<AtomicUsize> {
+        let calls = Arc::new(AtomicUsize::new(0));
+        let c = calls.clone();
+        set_check(Some(Box::new(move || {
+            let i = c.fetch_add(1, Ordering::SeqCst);
+            *answers.get(i).or(answers.last()).unwrap_or(&true)
+        })));
+        calls
+    }
+
+    #[test]
+    fn classifies_errors() {
+        assert!(network().is_network());
+        assert!(TaskError::Http(HttpError::Network("timeout (global)".into())).is_network());
+        assert!(!TaskError::Http(HttpError::Other("HTTP 500".into())).is_network());
+        assert!(!TaskError::other("解析失败").is_network());
+        assert!(!TaskError::Login("密码错误".into()).is_network());
+        assert!(TaskError::Http(HttpError::Other("tls: invalid certificate".into())).is_tls());
+        assert!(!network().is_tls());
+    }
+
+    #[test]
+    fn returns_at_once_when_online() {
+        let _g = SERIAL.lock();
+        let calls = probe(vec![true]);
+        assert_eq!(wait_for_network_with(30.0), 0.0);
+        assert_eq!(calls.load(Ordering::SeqCst), 1);
+        set_check(None);
+    }
+
+    #[test]
+    fn waits_until_back_online() {
+        let _g = SERIAL.lock();
+        let calls = probe(vec![false, true]);
+        let waited = wait_for_network_with(30.0);
+        assert!(waited >= 2.9, "{waited}");
+        assert_eq!(calls.load(Ordering::SeqCst), 2);
+        set_check(None);
+    }
+
+    #[test]
+    fn retries_after_a_network_error() {
+        let _g = SERIAL.lock();
+        probe(vec![true]);
+        let mut n = 0;
+        let r = retry("读取课程列表", 5, || {
+            n += 1;
+            if n == 1 {
+                Err(network())
+            } else {
+                Ok(n)
+            }
+        });
+        assert_eq!(r.unwrap(), 2);
+        set_check(None);
+    }
+
+    #[test]
+    fn other_errors_are_raised_at_once() {
+        let mut n = 0;
+        let r: Result<()> = retry("读取课程列表", 5, || {
+            n += 1;
+            Err(TaskError::other("页面结构变了"))
+        });
+        assert_eq!(n, 1);
+        assert!(matches!(r, Err(TaskError::Other(_))));
+    }
+
+    #[test]
+    fn gives_up_after_the_attempts() {
+        let _g = SERIAL.lock();
+        probe(vec![true]);
+        let mut n = 0;
+        let r: Result<()> = retry("读取课程列表", 2, || {
+            n += 1;
+            Err(network())
+        });
+        assert_eq!(n, 2);
+        assert!(r.unwrap_err().is_network());
+        set_check(None);
+    }
+}

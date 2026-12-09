@@ -281,6 +281,37 @@ mod tests {
         assert_eq!(redact_with(&s, "x abcdef y abcd"), "x *** y ***");
     }
 
+    /// Ported from tests/test_v130_stability.py: kept 30 days, never more than the cap.
+    #[test]
+    fn logs_are_kept_thirty_days_and_never_more_than_the_cap() {
+        let dir = std::env::temp_dir().join(format!("xxtplus-logs-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        let now = SystemTime::now();
+        let make = |name: &str, age_days: u64| {
+            let p = dir.join(name);
+            let f = fs::File::create(&p).unwrap();
+            f.set_modified(now - Duration::from_secs(age_days * 86400)).unwrap();
+            p
+        };
+        let old = make("chaoxing.2026-01-01.log", LOG_DAYS + 1);
+        let other = make("gui.log", LOG_DAYS + 5); // not a run log: never touched
+        let recent: Vec<PathBuf> = (0..LOG_FILES_MAX as u64 + 5)
+            .map(|i| make(&format!("chaoxing.{i:03}.log"), i % 3))
+            .collect();
+        expire_logs(&dir);
+        assert!(!old.exists());
+        assert!(other.exists());
+        assert_eq!(log_files(&dir).len(), LOG_FILES_MAX);
+        // the newest ones stay: every file 0 or 1 day old (24 of them), only 2-day-old ones go
+        for (i, p) in recent.iter().enumerate() {
+            if i % 3 != 2 {
+                assert!(p.exists(), "{p:?}");
+            }
+        }
+        let _ = fs::remove_dir_all(&dir);
+    }
+
     #[test]
     fn activity_markers() {
         assert_eq!(

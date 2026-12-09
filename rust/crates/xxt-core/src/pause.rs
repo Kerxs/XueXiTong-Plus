@@ -63,3 +63,33 @@ pub fn sleep(secs: f64) {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    //! Ported from tests/test_pause.py.
+    use super::*;
+
+    #[test]
+    fn waits_while_the_flag_exists_and_reports_the_pause() {
+        let dir = std::env::temp_dir().join(format!("xxtplus-pause-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let flag = dir.join("pause.flag");
+        set_flag_path(Some(flag.clone()));
+        // not paused: returns at once
+        assert_eq!(wait_if_paused(), 0.0);
+        std::fs::write(&flag, b"").unwrap();
+        assert!(is_paused());
+        let f = flag.clone();
+        let resume = std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_millis(1200));
+            std::fs::remove_file(f).unwrap();
+        });
+        // the returned seconds are what the video loop leaves out of the watched time
+        let waited = wait_if_paused();
+        resume.join().unwrap();
+        assert!(waited >= 1.0, "{waited}");
+        assert!(!is_paused());
+        set_flag_path(None);
+        let _ = std::fs::remove_dir_all(dir);
+    }
+}

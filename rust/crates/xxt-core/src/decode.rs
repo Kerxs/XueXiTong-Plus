@@ -734,3 +734,146 @@ pub fn extract_choice(el: ElementRef, decoder: Option<&FontDecoder>) -> Result<S
     }
     Ok(c)
 }
+
+#[cfg(test)]
+mod tests {
+    //! Ported from tests/test_media_type.py, test_file_types.py, test_chapter_content.py
+    //! (kind_from_card_fields) and test_manual_tasks.py (unknown cards, labels).
+    use super::*;
+    use crate::manual::kind_label;
+
+    fn o(v: Value) -> Obj {
+        match v {
+            Value::Object(m) => m,
+            _ => unreachable!(),
+        }
+    }
+
+    fn card(card_type: &str, name: &str, module: &str, extra: Value) -> Value {
+        let mut p = o(json!({"name": name, "module": module}));
+        p.extend(o(extra));
+        json!({"type": card_type, "job": true, "jobid": "j1", "mid": "m1",
+               "otherInfo": "nodeId_1-x", "jtoken": "t", "property": p})
+    }
+
+    fn c(name: &str, module: &str) -> Obj {
+        o(card("", name, module, json!({})))
+    }
+
+    #[test]
+    fn media_type_player_module_wins_then_file_name() {
+        assert_eq!(
+            media_type(&o(json!({"property": {"module": "insertaudio", "name": "a.mp4"}}))),
+            "Audio"
+        );
+        assert_eq!(
+            media_type(&o(json!({"property": {"module": "insertvideo", "name": "a.mp3"}}))),
+            "Video"
+        );
+        assert_eq!(media_type(&o(json!({"property": {"name": "民俗资源与旅游3.5.mp4"}}))), "Video");
+        assert_eq!(media_type(&o(json!({"property": {"name": "第一讲 导论.MP3"}}))), "Audio");
+        assert_eq!(media_type(&o(json!({"property": {"name": "听力.m4a"}}))), "Audio");
+        assert_eq!(media_type(&o(json!({"property": {"name": "第一讲"}}))), "");
+        assert_eq!(media_type(&Obj::new()), "");
+    }
+
+    #[test]
+    fn video_job_carries_its_media_type() {
+        let job = process_video_task(&o(json!({"mid": "m", "jobid": "j", "property": {"name": "1.1.mp4"}}))).unwrap();
+        assert_eq!(job["media"], "Video");
+        // no mid = transcoding failed, skipped
+        assert!(process_video_task(&o(json!({"jobid": "j", "property": {"name": "1.1.mp4"}}))).is_none());
+    }
+
+    #[test]
+    fn file_kinds() {
+        for name in [
+            "第一章.docx",
+            "教案.doc",
+            "课件.PPTX",
+            "讲义.pdf",
+            "说明.txt",
+            "成绩.xlsx",
+            "资料.wps",
+        ] {
+            assert_eq!(file_kind(&c(name, "")), "document", "{name}");
+        }
+        assert_eq!(file_kind(&c("第一章", "insertdoc")), "document");
+        assert_eq!(file_kind(&o(card("", "第一章", "", json!({"suffix": "pdf"})))), "document");
+        assert_eq!(file_kind(&c("听力练习.mp3", "")), "audio");
+        assert_eq!(file_kind(&c("第二讲", "insertaudio")), "audio");
+        assert_eq!(file_kind(&c("实验演示.mp4", "")), "video");
+        assert_eq!(file_kind(&c("讨论", "insertbbs")), "");
+    }
+
+    #[test]
+    fn file_labels() {
+        assert_eq!(file_label(&c("课件.pptx", "")), "PPT 课件");
+        assert_eq!(file_label(&c("讲义.PDF", "")), "PDF");
+        assert_eq!(file_label(&c("教案.docx", "")), "Word 文档");
+        assert_eq!(file_label(&c("听力.mp3", "")), "MP3 音频");
+    }
+
+    #[test]
+    fn files_with_unusual_card_types_are_handled() {
+        let jobs = process_attachment_cards(vec![
+            card("insertdoc", "第一章教案.docx", "", json!({})),
+            card("attachment", "期末复习.pdf", "", json!({})),
+            card("insertaudio", "英语听力.mp3", "insertaudio", json!({})),
+            card("insertbbs", "讨论一", "", json!({})),
+        ]);
+        let types: Vec<_> = jobs.iter().map(|j| j["type"].as_str().unwrap()).collect();
+        assert_eq!(types, ["document", "document", "video", "other"]);
+        assert_eq!(jobs[0]["file_label"], "Word 文档");
+        assert_eq!(jobs[2]["media"], "Audio");
+        let jobs = process_attachment_cards(vec![card("document", "第三章.pptx", "", json!({}))]);
+        assert_eq!(
+            (jobs[0]["type"].as_str(), jobs[0]["file_label"].as_str()),
+            (Some("document"), Some("PPT 课件"))
+        );
+    }
+
+    #[test]
+    fn unknown_card_types_are_kept_not_dropped() {
+        let jobs = process_attachment_cards(vec![
+            json!({"type": "questionnaire", "job": true, "jobid": "q1", "property": {"title": "课程满意度调查"}}),
+            json!({"type": "insertbbs", "job": true, "jobid": "b1", "property": {"name": "第一章讨论"}}),
+            json!({"type": "document", "job": true, "jobid": "d1", "property": {"name": "第一章课件.pptx"}}),
+        ]);
+        let types: Vec<_> = jobs.iter().map(|j| j["type"].as_str().unwrap()).collect();
+        assert_eq!(types, ["other", "other", "document"]);
+        assert_eq!(jobs[0]["name"], "课程满意度调查");
+        assert_eq!(jobs[1]["card_type"], "insertbbs");
+        assert_eq!(jobs[2]["name"], "第一章课件.pptx");
+    }
+
+    #[test]
+    fn kind_comes_from_the_card_fields() {
+        let kind = |card: Value, t: &str| kind_label(&process_other_task(&o(card), t));
+        assert_eq!(
+            kind(json!({"type": "", "property": {"module": "insertsurvey", "title": "课程反馈"}}), ""),
+            "问卷"
+        );
+        assert_eq!(
+            kind(json!({"type": "insertbbs", "property": {"title": "讨论一"}}), "insertbbs"),
+            "讨论"
+        );
+        assert_eq!(kind(json!({"type": "inserttext", "property": {}}), "inserttext"), "文字内容");
+        assert_eq!(kind(json!({"type": "mystery", "property": {}}), "mystery"), "其他内容（mystery）");
+    }
+
+    #[test]
+    fn page_without_a_form_has_no_questions() {
+        let form = decode_questions_info("<html><body>已截止</body></html>").unwrap();
+        assert!(form.questions.is_empty());
+    }
+
+    #[test]
+    fn manual_list_labels() {
+        assert_eq!(kind_label(&o(json!({"type": "document", "file_label": "PDF"}))), "PDF");
+        assert_eq!(kind_label(&o(json!({"type": "document"}))), "文档 / 课件");
+        assert_eq!(kind_label(&o(json!({"type": "live"}))), "直播");
+        assert_eq!(kind_label(&o(json!({"type": "other", "card_type": "insertsurvey"}))), "问卷");
+        assert_eq!(kind_label(&o(json!({"type": "other", "card_type": "zzz"}))), "其他内容（zzz）");
+    }
+}

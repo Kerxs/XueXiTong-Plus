@@ -1260,7 +1260,7 @@ impl Chaoxing {
                 failures = 0;
                 self.send_setlog(&html);
                 self.send_monitor_heartbeat(course, point);
-                if stop::sleep(30.0) {
+                if !stop::sleep(30.0) {
                     stopped()?;
                 }
                 self.send_monitor_heartbeat(course, point);
@@ -1850,6 +1850,39 @@ mod tests {
         assert_eq!(parse_video_passed(&json!("true"), &job), (true, 200));
         assert_eq!(parse_video_passed(&json!(0), &job), (false, 200));
         assert_eq!(parse_video_passed(&json!("yes"), &job), (false, 0));
+    }
+
+    fn o(v: Value) -> Obj {
+        serde_json::from_value(v).unwrap()
+    }
+
+    /// Ported from tests/test_v130_live.py (SameCardTest).
+    #[test]
+    fn cards_match_by_any_of_their_ids_but_never_by_empty_ones() {
+        assert!(same_card(&o(json!({"jobid": "a1"})), &o(json!({"jobid": "a1"}))));
+        assert!(!same_card(&o(json!({"jobid": "a2"})), &o(json!({"jobid": "a1"}))));
+        let card = o(json!({"id": 77, "property": {"_jobid": "live-9", "liveId": 555}, "isPassed": true}));
+        let job = o(json!({"jobid": "77", "property": {"_jobid": "live-9"}}));
+        assert!(same_card(&card, &job));
+        assert!(same_card(&o(json!({"jobid": "live-9"})), &job));
+        assert!(same_card(
+            &o(json!({"property": {"liveId": 555}})),
+            &o(json!({"jobid": "x", "liveId": "555"}))
+        ));
+        assert!(!same_card(
+            &o(json!({"property": {"liveId": 556}})),
+            &o(json!({"jobid": "x", "liveId": "555"}))
+        ));
+        assert!(!same_card(&o(json!({"jobid": ""})), &o(json!({"jobid": ""}))));
+        assert!(!same_card(&Obj::new(), &o(json!({"type": "live"}))));
+    }
+
+    /// Ported from tests/test_v130_stability.py (the user name in logs).
+    #[test]
+    fn name_is_masked() {
+        assert_eq!(crate::util::mask_name("张三丰"), "张**");
+        assert_eq!(crate::util::mask_name("李"), "李*");
+        assert_eq!(crate::util::mask_name(""), "");
     }
 
     #[test]

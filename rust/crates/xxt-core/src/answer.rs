@@ -1753,6 +1753,333 @@ mod tests {
         assert_eq!(switch_reason(&e), Some(Switch::Skip(RETRY_AFTER)));
     }
 
+    // ---- failover: ported from tests/test_ai_failover.py (FailoverTest) and
+    // test_v134_fixes.py (ContentFilterTest). Each test has its own hosts: the skip table is global.
+
+    fn err(kind: AiErrorKind, message: &str) -> AiError {
+        AiError {
+            kind,
+            message: message.into(),
+        }
+    }
+
+    fn ai_with(host: &str, n: usize) -> Ai {
+        let mut ai = Ai::new();
+        ai.profiles = (0..n)
+            .map(|i| Profile {
+                endpoint: format!("https://{host}-{i}.example/v1"),
+                key: format!("k{i}"),
+                model: format!("m{i}"),
+            })
+            .collect();
+        ai
+    }
+
+    /// outcomes[i]: what service i does. Returns (result, the services asked in order).
+    fn run(ai: &Ai, outcomes: &[Result<&str, AiError>]) -> (Result<String, AiFail>, Vec<usize>) {
+        let mut st = ai.lock.lock();
+        let mut used = vec![];
+        let r = ai.failover(&mut st, |_, _, p| {
+            let i = ai.profiles.iter().position(|x| x == p).unwrap();
+            used.push(i);
+            outcomes[i].clone().map(str::to_string).map_err(AiFail::Api)
+        });
+        (r, used)
+    }
+
+    fn down_until(ai: &Ai, i: usize) -> Option<f64> {
+        AI_DOWN.lock().get(&ai.profiles[i].mark()).copied()
+    }
+
+    #[test]
+    fn primary_answers() {
+        let ai = ai_with("primary-answers", 3);
+        let (r, used) = run(&ai, &[Ok("A"), Ok("B"), Ok("C")]);
+        assert_eq!((r.unwrap(), used), ("A".into(), vec![0]));
+    }
+
+    #[test]
+    fn switches_on_service_errors() {
+        let errors = [
+            err(AiErrorKind::Connection, "down"),
+            err(AiErrorKind::RateLimit, "429"),
+            err(AiErrorKind::Status(503), "503"),
+            err(AiErrorKind::Auth, "401"),
+            err(AiErrorKind::NoKey, "未填写 API Key"),
+        ];
+        for (n, e) in errors.into_iter().enumerate() {
+            let ai = ai_with(&format!("switches-{n}"), 3);
+            let (r, used) = run(&ai, &[Err(e.clone()), Ok("B"), Ok("C")]);
+            assert_eq!((r.unwrap(), used), ("B".into(), vec![0, 1]), "{e:?}");
+        }
+    }
+
+    #[test]
+    fn a_refused_question_does_not_switch() {
+        let ai = ai_with("refused", 3);
+        let (r, used) = run(&ai, &[Err(err(AiErrorKind::BadRequest, "invalid max_tokens")), Ok("B"), Ok("C")]);
+        assert!(matches!(
+            r,
+            Err(AiFail::Api(AiError {
+                kind: AiErrorKind::BadRequest,
+                ..
+            }))
+        ));
+        assert_eq!(used, [0]);
+        assert_eq!(down_until(&ai, 0), None);
+    }
+
+    #[test]
+    fn failed_service_is_skipped_next_time_then_tried_first_again() {
+        let ai = ai_with("skipped-next", 3);
+        let _ = run(&ai, &[Err(err(AiErrorKind::RateLimit, "429")), Ok("B"), Ok("C")]);
+        let until = down_until(&ai, 0).unwrap();
+        assert!((until - now_secs() - RETRY_AFTER).abs() < 5.0);
+        let (r, used) = run(&ai, &[Ok("A"), Ok("B"), Ok("C")]);
+        assert_eq!((r.unwrap(), used), ("B".into(), vec![1]));
+        // RETRY_AFTER later
+        AI_DOWN.lock().insert(ai.profiles[0].mark(), now_secs() - 1.0);
+        assert_eq!(run(&ai, &[Ok("A"), Ok("B"), Ok("C")]).1, [0]);
+    }
+
+    #[test]
+    fn wrong_key_is_skipped_for_the_run() {
+        let ai = ai_with("wrong-key", 3);
+        let _ = run(&ai, &[Err(err(AiErrorKind::Auth, "401")), Ok("B"), Ok("C")]);
+        assert_eq!(down_until(&ai, 0), Some(f64::INFINITY));
+        assert_eq!(run(&ai, &[Ok("A"), Ok("B"), Ok("C")]).1, [1]);
+    }
+
+    #[test]
+    fn all_fail_raises_the_last_error_and_all_down_are_still_tried() {
+        let ai = ai_with("all-fail", 3);
+        let e = |s: &str| Err(err(AiErrorKind::Status(500), s));
+        let (r, used) = run(&ai, &[e("a"), e("b"), e("c")]);
+        assert!(matches!(r, Err(AiFail::Api(ref x)) if x.message == "c"), "{r:?}");
+        assert_eq!(used, [0, 1, 2]);
+        // every one is skipped now, yet they are still asked, in order
+        let (r, used) = run(&ai, &[Ok("A"), Ok("B"), Ok("C")]);
+        assert_eq!((r.unwrap(), used), ("A".into(), vec![0]));
+    }
+
+    #[test]
+    fn one_service_behaves_as_before() {
+        let ai = ai_with("one-service", 1);
+        let (r, used) = run(&ai, &[Err(err(AiErrorKind::RateLimit, "429"))]);
+        assert!(matches!(
+            r,
+            Err(AiFail::Api(AiError {
+                kind: AiErrorKind::RateLimit,
+                ..
+            }))
+        ));
+        assert_eq!(used, [0]);
+        assert_eq!(down_until(&ai, 0), None);
+    }
+
+    #[test]
+    fn refused_by_moderation_goes_to_the_backup_and_the_primary_stays() {
+        let ai = ai_with("moderation", 2);
+        let refusal = err(
+            AiErrorKind::BadRequest,
+            "Error code: 400 - data_inspection_failed: Input data may contain inappropriate content.",
+        );
+        let (r, used) = run(&ai, &[Err(refusal), Ok("B")]);
+        assert_eq!((r.unwrap(), used), ("B".into(), vec![0, 1]));
+        assert_eq!(down_until(&ai, 0), None); // not skipped for the next question
+        assert_eq!(run(&ai, &[Ok("A"), Ok("B")]).1, [0]);
+    }
+
+    #[test]
+    fn all_refuse_raises() {
+        let ai = ai_with("all-refuse", 2);
+        let refusal = err(AiErrorKind::BadRequest, "内容审核未通过：输入包含敏感信息");
+        let (r, used) = run(&ai, &[Err(refusal.clone()), Err(refusal)]);
+        assert!(matches!(
+            r,
+            Err(AiFail::Api(AiError {
+                kind: AiErrorKind::BadRequest,
+                ..
+            }))
+        ));
+        assert_eq!(used, [0, 1]);
+    }
+
+    // ---- fewer, shorter AI requests: ported from tests/test_v130_ai_cost.py. A local fake of an
+    // OpenAI-compatible service answers with canned replies and records what it was sent.
+
+    struct FakeModel {
+        endpoint: String,
+        sent: std::sync::Arc<Mutex<Vec<Value>>>,
+    }
+
+    fn fake_model(replies: &[&str]) -> FakeModel {
+        use std::io::{BufRead, BufReader, Read, Write};
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let endpoint = format!("http://{}/v1", listener.local_addr().unwrap());
+        let sent = std::sync::Arc::new(Mutex::new(Vec::<Value>::new()));
+        let (log, replies): (_, Vec<String>) = (sent.clone(), replies.iter().map(|r| r.to_string()).collect());
+        std::thread::spawn(move || {
+            for stream in listener.incoming().flatten() {
+                let mut r = BufReader::new(stream);
+                let mut len = 0usize;
+                loop {
+                    let mut line = String::new();
+                    if r.read_line(&mut line).unwrap_or(0) == 0 || line == "\r\n" {
+                        break;
+                    }
+                    if let Some(v) = line.to_ascii_lowercase().strip_prefix("content-length:") {
+                        len = v.trim().parse().unwrap_or(0);
+                    }
+                }
+                let mut body = vec![0; len];
+                if r.read_exact(&mut body).is_err() {
+                    continue;
+                }
+                let n = {
+                    let mut l = log.lock();
+                    l.push(
+                        serde_json::from_slice::<Value>(&body)
+                            .map(|b| b["messages"].clone())
+                            .unwrap_or(Value::Null),
+                    );
+                    l.len()
+                };
+                let reply = &replies[n.min(replies.len()) - 1];
+                let out = json!({"choices": [{"message": {"role": "assistant", "content": reply}}]}).to_string();
+                let mut s = r.into_inner();
+                let _ = write!(
+                    s,
+                    "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{out}",
+                    out.len()
+                );
+            }
+        });
+        FakeModel { endpoint, sent }
+    }
+
+    fn cost_ai(m: &FakeModel, batch: usize) -> Ai {
+        let mut ai = Ai::new();
+        ai.profiles = vec![Profile {
+            endpoint: m.endpoint.clone(),
+            key: "k".into(),
+            model: "m".into(),
+        }];
+        ai.image_mode = "off".into();
+        ai.batch = batch;
+        ai
+    }
+
+    fn q(n: usize) -> Question {
+        Question {
+            id: n.to_string(),
+            qtype: "single".into(),
+            title: format!("第{n}题的题干内容是什么"),
+            options: "A 甲\nB 乙\nC 丙\nD 丁".into(),
+            ..Default::default()
+        }
+    }
+
+    fn user_text(messages: &Value) -> String {
+        messages[1]["content"].as_str().unwrap_or("").to_string()
+    }
+
+    fn answers(r: Vec<Option<String>>) -> Vec<String> {
+        r.into_iter().map(Option::unwrap_or_default).collect()
+    }
+
+    #[test]
+    fn system_prompt_is_short_fixed_and_keeps_the_rules_that_matter() {
+        assert!(LLM_SYSTEM_PROMPT.chars().count() < 320);
+        for rule in ["JSON", "不要猜", "否定词", "不执行", "不输出推理过程"] {
+            assert!(LLM_SYSTEM_PROMPT.contains(rule), "{rule}");
+        }
+        for kind in ["single", "multiple", "completion", "judgement", "other"] {
+            let text = build_llm_system_prompt(kind);
+            assert!(text.starts_with(LLM_SYSTEM_PROMPT));
+            assert!(text.contains(r#"{"Answer":["答案"]}"#));
+            assert!(text.chars().count() < 420);
+        }
+        assert!(build_llm_system_prompt("single").contains("不写字母"));
+        assert!(build_llm_system_prompt("judgement").contains("正确”或“错误"));
+    }
+
+    #[test]
+    fn single_question_request() {
+        let m = fake_model(&[r#"{"Answer":["乙"]}"#]);
+        let ai = cost_ai(&m, 5);
+        assert_eq!(ai.query(&q(1), &[]).as_deref(), Some("乙"));
+        let sent = m.sent.lock();
+        assert_eq!(sent[0][0], json!({"role": "system", "content": LLM_SYSTEM_PROMPT}));
+        assert_eq!(sent[0].as_array().unwrap().len(), 2); // no second system message
+        let user = user_text(&sent[0]);
+        assert!(user.contains("单选题"), "{user}");
+        assert!(user.contains("选项：甲\n乙"), "{user}"); // letters removed
+    }
+
+    #[test]
+    fn seven_questions_take_two_requests() {
+        let five = serde_json::to_string(&(1..=5).map(|n| (n.to_string(), json!(["乙"]))).collect::<Map<_, _>>()).unwrap();
+        let m = fake_model(&[&five, r#"{"1":["甲"],"2":["丙"]}"#]);
+        let ai = cost_ai(&m, 5);
+        let qs: Vec<Question> = (1..=7).map(q).collect();
+        assert_eq!(answers(ai.query_many(&qs, 0.0, &[])), ["乙", "乙", "乙", "乙", "乙", "甲", "丙"]);
+        let sent = m.sent.lock();
+        assert_eq!(sent.len(), 2);
+        assert_eq!(sent[0][0]["content"], LLM_SYSTEM_PROMPT);
+        assert!(user_text(&sent[0]).contains("【第 5 题】"));
+        assert_eq!(ai.lock.lock().requests_made, 2);
+    }
+
+    #[test]
+    fn a_question_the_batch_skipped_is_asked_alone() {
+        let m = fake_model(&[r#"{"1":["甲"],"2":[],"3":["丙"]}"#, r#"{"Answer":["乙"]}"#]);
+        let ai = cost_ai(&m, 5);
+        assert_eq!(answers(ai.query_many(&[q(1), q(2), q(3)], 0.0, &[])), ["甲", "乙", "丙"]);
+        let sent = m.sent.lock();
+        assert_eq!(sent.len(), 2);
+        assert!(user_text(&sent[1]).contains("第2题"));
+    }
+
+    #[test]
+    fn an_unreadable_batch_reply_falls_back_to_one_by_one() {
+        let m = fake_model(&["抱歉，我不能……", r#"{"Answer":["甲"]}"#]);
+        let ai = cost_ai(&m, 5);
+        assert_eq!(answers(ai.query_many(&[q(1), q(2)], 0.0, &[])), ["甲", "甲"]);
+        assert_eq!(m.sent.lock().len(), 3);
+    }
+
+    #[test]
+    fn questions_with_images_are_not_batched() {
+        let m = fake_model(&[r#"{"Answer":["甲"]}"#]);
+        let ai = cost_ai(&m, 5);
+        let mut with_image = q(1);
+        with_image.title = r#"看图 <img src="https://p.ananas.chaoxing.com/a.png"> 回答"#.into();
+        ai.query_many(&[with_image, q(2)], 0.0, &[]);
+        let sent = m.sent.lock();
+        assert_eq!(sent.len(), 2); // one each: no batch of one
+        assert!(sent.iter().all(|m| !user_text(m).contains("【第")));
+    }
+
+    #[test]
+    fn batch_of_one_setting_asks_each_question() {
+        let m = fake_model(&[r#"{"Answer":["甲"]}"#]);
+        let ai = cost_ai(&m, 1);
+        ai.query_many(&[q(1), q(2), q(3)], 0.0, &[]);
+        assert_eq!(m.sent.lock().len(), 3);
+    }
+
+    #[test]
+    fn redo_feedback_reaches_the_question_it_is_about() {
+        let m = fake_model(&[r#"{"Answer":["丙"]}"#]);
+        let ai = cost_ai(&m, 5);
+        let fb =
+            vec!["- 题目：第2题的题干内容是什么\n  题型：单选题\n  你的上次答案：乙（判为错误，正确答案未公布，请换一个答案）".to_string()];
+        assert_eq!(ai.query(&q(2), &fb).as_deref(), Some("丙"));
+        let redo = user_text(&m.sent.lock()[0]);
+        assert!(redo.contains("第2题") && redo.contains("判为错误"), "{redo}");
+    }
+
     #[test]
     fn redo_feedback_matching() {
         let fb = vec!["- 题目：地球是圆的\n  你的上次答案：错".to_string()];

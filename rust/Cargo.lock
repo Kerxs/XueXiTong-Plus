@@ -7361,7 +7361,7 @@ checksum = "ec7a2a501ed189703dba8b08142f057e887dfc4b2cc4db2d343ac6376ba3e0b9"
 
 [[package]]
 name = "xxt-android"
-version = "1.3.6"
+version = "1.3.7"
 dependencies = [
  "chrono",
  "jni 0.21.1",
@@ -7374,7 +7374,7 @@ dependencies = [
 
 [[package]]
 name = "xxt-core"
-version = "1.3.6"
+version = "1.3.7"
 dependencies = [
  "aes",
  "base64 0.22.1",
@@ -7409,7 +7409,7 @@ dependencies = [
 
 [[package]]
 name = "xxt-desktop"
-version = "1.3.6"
+version = "1.3.7"
 dependencies = [
  "chrono",
  "hex",
@@ -7434,11 +7434,11 @@ dependencies = [
 
 [[package]]
 name = "xxt-onnx"
-version = "1.3.6"
+version = "1.3.7"
 
 [[package]]
 name = "xxt-setup"
-version = "1.3.6"
+version = "1.3.7"
 dependencies = [
  "i-slint-backend-testing",
  "liblzma",
@@ -7454,7 +7454,7 @@ dependencies = [
 
 [[package]]
 name = "xxt-uninstall"
-version = "1.3.6"
+version = "1.3.7"
 dependencies = [
  "windows-sys 0.60.2",
  "winresource",
@@ -7463,7 +7463,7 @@ dependencies = [
 
 [[package]]
 name = "xxt-winsetup"
-version = "1.3.6"
+version = "1.3.7"
 dependencies = [
  "base64 0.22.1",
  "hex",
@@ -7479,7 +7479,7 @@ dependencies = [
 
 [[package]]
 name = "xxt-worker"
-version = "1.3.6"
+version = "1.3.7"
 dependencies = [
  "parking_lot",
  "serde_json",

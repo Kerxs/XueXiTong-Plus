@@ -177,3 +177,89 @@ pub fn promote(text: &str, index: i64, primary: &Profile) -> (Profile, Vec<Profi
     }
     (chosen, entries)
 }
+
+#[cfg(test)]
+mod tests {
+    //! Ported from tests/test_ai_failover.py (CoreTest).
+    use super::*;
+
+    fn p(e: &str, k: &str, m: &str) -> Profile {
+        Profile {
+            endpoint: e.into(),
+            key: k.into(),
+            model: m.into(),
+        }
+    }
+
+    fn primary() -> Profile {
+        p("https://a.example/v1", "ka", "m-a")
+    }
+    fn b1() -> Profile {
+        p("https://b.example/v1", "kb", "m-b")
+    }
+    fn b2() -> Profile {
+        p("https://c.example/v1", "kc", "m-c")
+    }
+
+    fn conf(backups: &str) -> impl Fn(&str) -> String + '_ {
+        move |k| match k {
+            "endpoint" => "https://a.example/v1".into(),
+            "key" => "ka".into(),
+            "model" => "m-a".into(),
+            CONFIG_KEY => backups.into(),
+            _ => String::new(),
+        }
+    }
+
+    fn models(v: &[Profile]) -> Vec<&str> {
+        v.iter().map(|p| p.model.as_str()).collect()
+    }
+
+    #[test]
+    fn primary_then_backups_without_duplicates() {
+        let list = dump(&[b1(), primary(), b2()]);
+        assert_eq!(models(&profiles(conf(&list))), ["m-a", "m-b", "m-c"]);
+    }
+
+    #[test]
+    fn old_config_without_backups() {
+        assert_eq!(profiles(conf("")), [primary()]);
+        assert_eq!(profiles(conf("not json")), [primary()]);
+    }
+
+    #[test]
+    fn editing() {
+        let text = dump(&save("", -1, "https://b.example/v1/", " kb ", "m-b"));
+        assert_eq!(parse(&text), [b1()]);
+        let text = dump(&save(&text, -1, "https://c.example/v1", "kc", "m-c"));
+        let text = dump(&move_entry(&text, 1, -1));
+        assert_eq!(models(&parse(&text)), ["m-c", "m-b"]);
+        let (new_primary, rest) = promote(&text, 1, &primary());
+        assert_eq!(new_primary, b1());
+        assert_eq!(models(&rest), ["m-c", "m-a"]);
+        assert_eq!(parse(&dump(&remove(&text, 0))), [b1()]);
+        // out of range changes nothing; never more than MAX_BACKUPS
+        assert_eq!(models(&move_entry(&text, 0, -1)), ["m-c", "m-b"]);
+        let mut t = String::new();
+        for i in 0..MAX_BACKUPS + 2 {
+            t = dump(&save(&t, -1, &format!("https://{i}.example/v1"), "k", "m"));
+        }
+        assert_eq!(parse(&t).len(), MAX_BACKUPS);
+    }
+
+    #[test]
+    fn problems() {
+        assert_eq!(problem("https://b.example/v1", "kb", "m-b", false), "");
+        assert!(problem("https://b/v1", "k", "", false).contains("模型"));
+        assert!(problem("https://b/v1", "", "m", false).contains("API Key"));
+        assert_eq!(problem("http://127.0.0.1:8080/v1", "", "m", false), "");
+        assert!(problem("http://127.0.0.1:8080/v1", "", "m", true).contains("https"));
+        let list = serde_json::to_string(&json!([b1().to_json(), {"endpoint": "https://x/v1", "key": "k"}])).unwrap();
+        assert!(list_problem(&list, false).contains("备用服务商 2"));
+    }
+
+    #[test]
+    fn backups_are_encrypted_with_the_other_secrets() {
+        assert!(crate::secret::is_secret("tiku", CONFIG_KEY));
+    }
+}
