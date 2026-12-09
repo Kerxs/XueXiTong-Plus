@@ -11,6 +11,10 @@ pub const COURSE_KEYS: [&str; 5] = ["courseId", "clazzId", "title", "teacher", "
 /// {"ok": true, "courses": [...]} or {"ok": false, "error": "...", "code": n}
 /// (code 3 = account not filled in, 1 = login / network failure).
 pub fn list_courses(config: &Path) -> Value {
+    #[cfg(feature = "promo")]
+    if crate::promo::active() {
+        return crate::promo::list_courses();
+    }
     let ini = crate::run::load_config(config);
     crate::run::register_config_secrets(&ini);
     let use_cookies = ini.get_bool("common", "use_cookies", false);

@@ -17,7 +17,10 @@ plugins {
 // x86_64-linux-android, `cargo install cargo-ndk`, and the NDK (ANDROID_NDK_HOME or sdk.dir/ndk).
 val repoRoot: File = rootProject.projectDir.parentFile
 val rustDir: File = repoRoot.resolve("rust")
-val rustLibs = layout.buildDirectory.dir("generated/jniLibs")
+// -Pxxtplus.promo=true (promo/phone_record.py only): the core plays the made-up run of
+// rust/crates/xxt-core/src/promo.rs. Its own output folder, debug builds only (checked below).
+val promo = providers.gradleProperty("xxtplus.promo").orNull == "true"
+val rustLibs = layout.buildDirectory.dir(if (promo) "generated/jniLibs-promo" else "generated/jniLibs")
 val sharedAssets = layout.buildDirectory.dir("generated/sharedAssets")
 // -Pxxtplus.ocrModel=<path> (CI): the same file taken from the ddddocr package without installing it
 val ocrModel: File = providers.gradleProperty("xxtplus.ocrModel").orNull?.let { file(it) }
@@ -48,7 +51,9 @@ val cargoBuild by tasks.registering(Exec::class) {
         "--remap-path-prefix=${rustDir.absolutePath}=xxtplus",
     ).joinToString("\u001f"))
     commandLine("cargo", "ndk", "-t", "arm64-v8a", "-t", "x86_64", "-P", "24",
-        "-o", rustLibs.get().asFile.path, "build", "--release", "-p", "xxt-android")
+        "-o", rustLibs.get().asFile.path, "build", "--release", "-p", "xxt-android",
+        *(if (promo) arrayOf("--features", "xxt-android/promo") else emptyArray()))
+    inputs.property("promo", promo)
     inputs.files(fileTree(rustDir.resolve("crates")) { exclude("**/target/**") }, rustDir.resolve("Cargo.toml"), rustDir.resolve("Cargo.lock"))
     outputs.dir(rustLibs)
 }
@@ -159,6 +164,14 @@ tasks.matching { it.name == "minifyReleaseWithR8" }.configureEach {
     }
 }
 
+if (promo) {
+    gradle.taskGraph.whenReady {
+        if (allTasks.any { it.name.contains("Release") }) {
+            throw GradleException("-Pxxtplus.promo=true 只能用于调试包（宣传视频录制），不能构建发布包")
+        }
+    }
+}
+
 tasks.named("preBuild") { dependsOn(cargoBuild, syncSharedAssets) }
 tasks.matching { it.name.startsWith("merge") && it.name.endsWith("JniLibFolders") }.configureEach { dependsOn(cargoBuild) }
 
@@ -176,4 +189,6 @@ dependencies {
     debugImplementation("androidx.compose.ui:ui-tooling")
     androidTestImplementation("androidx.test.ext:junit:1.2.1")
     androidTestImplementation("androidx.test:runner:1.6.2")
+    // PromoScript.kt (promo videos; skipped unless run with -e promo true)
+    androidTestImplementation("androidx.test.uiautomator:uiautomator:2.3.0")
 }

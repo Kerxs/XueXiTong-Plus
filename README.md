@@ -20,7 +20,8 @@
   <a href="https://github.com/Kerxs/XueXiTong-Plus/releases/latest"><b>下载</b></a> ·
   <a href="https://kerxs.github.io/XueXiTong-Plus/">网站</a> ·
   <a href="https://kerxs.github.io/XueXiTong-Plus/media/intro.mp4">介绍视频</a> ·
-  <a href="https://kerxs.github.io/XueXiTong-Plus/media/tutorial.mp4">视频教程</a> ·
+  <a href="https://kerxs.github.io/XueXiTong-Plus/media/tutorial.mp4">电脑教程</a> ·
+  <a href="https://kerxs.github.io/XueXiTong-Plus/media/tutorial-phone.mp4">手机教程</a> ·
   <a href="https://github.com/Kerxs/XueXiTong-Plus/releases">更新说明</a> ·
   <a href="PRIVACY.md">隐私说明</a>
 </p>
@@ -29,25 +30,29 @@
   <a href="https://kerxs.github.io/XueXiTong-Plus/media/intro.mp4"><img src="docs/media/video-poster.png" alt="观看介绍视频（1 分钟）" width="900"></a>
 </p>
 
+### 1.3.6 新在哪里
+
 <table>
   <tr>
-    <td width="33%" valign="top"><b>自动完成</b><br>视频、章节检测、课件、直播、作业。需要你自己完成的内容，会提醒你。</td>
-    <td width="33%" valign="top"><b>看得见每一步</b><br>右边的面板实时显示正在看的视频，和每道题填了什么、答案来自哪里。</td>
-    <td width="33%" valign="top"><b>电脑、手机都能用</b><br>Windows 和 Android，同一套任务逻辑，界面一致。</td>
+    <td width="33%" valign="top"><b>整个应用用 Rust 重写</b><br>电脑版界面、任务进程、安装程序和手机版任务核心都换成了 Rust。任务处理规则和 1.3.5 逐条一致。</td>
+    <td width="33%" valign="top"><b>下载体积大幅缩小</b><br>安装程序 73.0 → 12.3 MB，免安装 zip 85.5 → 13.4 MB，手机 APK 47.9 → 14.6 MB，功能一样不少。</td>
+    <td width="33%" valign="top"><b>手机版正式发布</b><br>Windows 和 Android 用同一套任务核心，验证码用同一个模型识别；手机也能用局域网里的模型。</td>
   </tr>
 </table>
+
+已经装了 1.3.5：应用内更新会直接装上 1.3.6，账号和设置都保留；手机 APK 可以直接覆盖安装。
 
 ## 功能
 
 | | |
 | --- | --- |
 | **自动完成** | 视频和音频、章节检测、课件和文档、直播、作业。阅读、问卷、讨论等会提醒你自己完成。 |
-| **答题来源** | 题库（言溪、LIKE 知识库、GO 题、TikuAdapter）、AI 大模型，或先题库后 AI。AI 支持 DeepSeek、通义千问、Kimi、智谱等云端服务（可加备用服务商）和本机模型（llama.cpp、Ollama、LM Studio）；题目里的图片也能识别。 |
+| **答题来源** | 题库（言溪、LIKE 知识库、GO 题、TikuAdapter）、AI 大模型，或先题库后 AI。AI 支持 DeepSeek、通义千问、Kimi、智谱等云端服务（可加备用服务商）和本机模型（llama.cpp、Ollama、LM Studio；手机可以用局域网里的）；题目里的图片也能识别。 |
 | **看得见** | 运行面板显示课程、章节、每个任务的进度和日志；可视化面板显示正在看的视频和正在答的题，多个视频可以切换或平铺。 |
 | **不容易卡住** | 断网等网络恢复再继续；章节出错自动重试；任务进程意外退出自动重新开始；可以暂停和继续。同一个章节检测反复因同样的原因失败时提醒你手动完成，不拖住其他章节。 |
 | **验证码** | 自动识别，电脑和手机用同一个模型；过不去时提醒你手动播放那个视频。 |
 | **保护进度** | 视频默认一次只看一个，避免学习通判定异常、清掉已看的进度（设置里可以改成同时看多个）。 |
-| **修复来得快** | 学习通接口变化时，任务代码的修复会在下次开始运行时自动下载，不用重装；只运行开发者签名过的代码，出问题自动退回自带版本（设置里可以关闭）。 |
+| **任务规则自动更新** | 学习通接口的参数变化时，下次开始运行会自动下载新的任务规则，不用重装；只接受开发者签名过的规则包，出问题自动退回内置规则（设置里可以关闭）。 |
 | **后台运行** | 关闭窗口后留在系统托盘继续运行；任务结束或出错时可以推送到手机。 |
 | **手机版** | 用系统通知提醒，带后台保活的权限引导；遇到问题可以在设置里一键分享运行日志。 |
 | **数据在本机** | 账号、密码、Key 加密保存在本机；匿名统计只有数字，可以关闭，见 [隐私说明](PRIVACY.md)。 |
@@ -72,7 +77,7 @@
 
 | 设置 · 自动完成 |
 | --- |
-| ![设置：自动完成，包括“自动更新任务代码”](docs/media/settings-menu.png) |
+| ![设置：自动完成，包括“自动更新任务规则”](docs/media/settings-menu.png) |
 
 | 手机 · 运行 | 手机 · 答题 | 手机 · 设置 |
 | --- | --- | --- |
@@ -82,10 +87,10 @@
 
 ## 快速开始
 
-不想看文字，可以看 [视频教程](https://kerxs.github.io/XueXiTong-Plus/media/tutorial.mp4)（约 1 分钟）。
+不想看文字，可以看视频教程：[电脑版](https://kerxs.github.io/XueXiTong-Plus/media/tutorial.mp4)（约 1 分半，从安装开始）、[手机版](https://kerxs.github.io/XueXiTong-Plus/media/tutorial-phone.mp4)（约 1 分钟）。
 
-1. **安装并打开**。第一次打开有四步引导：欢迎与声明 → 账号 → 答题来源 → 开始使用。免责声明需要照着完整输入一遍。
-2. **选课程**。在运行面板的“基本参数”里点“识别课程”勾选，或留空，开始运行后再选。
+1. **安装并打开**。第一次打开有四步引导：欢迎与声明 → 账号 → 答题来源 → 开始使用（手机最后一步是权限设置）。免责声明需要照着完整输入一遍。
+2. **选课程**。在运行面板点“识别课程”，勾选要刷的课；不选就全部运行。
 3. **开始运行**。左边看进度和日志，右边看当前视频和答题。可以暂停、继续、停止。
 4. **按需调整**。设置里左边选分类、右边改，改完自动保存。答题来源、自动完成的范围、通知推送都在这里。
 
@@ -116,11 +121,15 @@ Windows 10 / 11 x64，PowerShell：
 pwsh -NoProfile -ExecutionPolicy Bypass -File .\build_windows.ps1
 ```
 
-生成 `dist\XueXiTong-Plus-Setup-<版本>.exe`、`dist\XueXiTong-Plus-Windows-<版本>.zip` 和 `dist\学习通PLUS\`。
+需要 Rust（stable，MSVC）。生成 `dist\XueXiTong-Plus-Setup-<版本>.exe`、`dist\XueXiTong-Plus-Windows-<版本>.zip` 和 `dist\学习通PLUS\`。源码在 [`rust/`](rust/)（1.3.6 起；仓库里的 Python 代码是 1.3.5 及以前的版本，保留作行为对照）。提交前跑：
+
+```powershell
+pwsh rust\check.ps1
+```
 
 - 安卓版：见 [android/README.md](android/README.md)。
 - 统计后台（自建服务器，华为云；也可部署为 Cloudflare Worker）：见 [server/telemetry/README.md](server/telemetry/README.md)。
-- 网站：[`site/`](site/)（GitHub Pages）。
+- 网站：[`site/`](site/)（GitHub Pages）；介绍视频、教程和截图的录制与剪辑：[`promo/`](promo/)。
 - 开发说明：[CLAUDE.md](CLAUDE.md)；开发工具和检查命令：[requirements-dev.txt](requirements-dev.txt)。
 
 ## 致谢

@@ -28,6 +28,8 @@ pub mod notification;
 pub mod ocr;
 pub mod paths;
 pub mod pause;
+#[cfg(feature = "promo")]
+pub mod promo;
 pub mod protocol;
 pub mod rules;
 pub mod run;

@@ -9,6 +9,8 @@ publish = false
 default = ["ocr"]
 # the captcha model interpreter (crates/xxt-onnx, no dependencies of its own)
 ocr = ["dep:xxt-onnx"]
+# promo/record.py: a made-up run instead of the real one (src/promo.rs); never in a release
+promo = []
 
 [dependencies]
 serde.workspace = true

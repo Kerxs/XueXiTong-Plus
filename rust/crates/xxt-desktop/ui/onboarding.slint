@@ -133,6 +133,8 @@ component WelcomePage inherits VerticalLayout {
 }
 
 component AccountPage inherits VerticalLayout {
+    // the card is as tall as the longest page: without this the two text fields took the rest of it
+    alignment: start;
     spacing: 12px;
     Heading {
         title: "登录信息";

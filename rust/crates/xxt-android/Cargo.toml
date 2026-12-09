@@ -10,6 +10,10 @@ description = "libxxtplus.so: the task core for the Android app, called through 
 name = "xxtplus"
 crate-type = ["cdylib", "rlib"]
 
+[features]
+# promo videos: a made-up run (xxt-core/src/promo.rs); never in a release
+promo = ["xxt-core/promo"]
+
 [dependencies]
 xxt-core = { workspace = true, features = ["ocr"] }
 serde_json.workspace = true

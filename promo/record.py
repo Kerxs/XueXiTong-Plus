@@ -1,62 +1,52 @@
-"""Screen recordings of the real desktop interface for the promo videos.
+"""Screen recordings of the real 1.3.6 desktop app (Rust / Slint) for the promo videos.
 
-  python record.py demo       running panel: click 开始运行, tasks, quiz, network drop, settings, dark theme
-  python record.py tutorial   first start: welcome & disclaimer, account, answer source, start
-  python record.py probe      dumps the visible texts and their rectangles (for writing scripts)
+  python record.py build              promo builds of the app and the installer (rust/target/promo)
+  python record.py demo [dark]        running panel: 开始运行, tasks, quiz, network drop, settings, dark theme
+  python record.py tutorial           first start: guide (4 steps), 识别课程, 开始运行
+  python record.py setup              the installer: welcome, options, installing, done
+  python record.py shots              screenshots for README / the site (shots/desktop-*.png)
+  python record.py probe [guide]      prints the visible texts and rectangles (for writing scripts)
 
-Output: shots/rec/<name>.mp4 (constant 30 fps, window pixels) and shots/rec/<name>.json
-(per-frame cursor position, clicks, key presses and named marks with element rectangles,
-all in video pixels) for the editor.
+Output: shots/rec/<name>.mp4 (30 fps, window pixels) and shots/rec/<name>.json (per-frame cursor
+position, clicks, key presses, named marks with element rectangles) for edit.py.
 
-Isolation is the same as capture.py: temporary APPDATA, own QSettings organisation (removed at
-the end), own single-instance name, statistics / hot updates / update check off, and the fake
-task process (promo/fake_run_worker.py, PROMO_PACED=1). The window sits outside every screen
-and is grabbed with PrintWindow. Input is synthesised Qt mouse events sent to that window only;
-the window is never activated, so the user's keyboard focus is untouched. Model lists and the
-"测试一下" call are stubbed in-process: nothing goes to an AI provider.
+The app is a build with the cargo feature `promo` (never shipped): its task process plays the
+made-up run in rust/crates/xxt-core/src/promo.rs (no login, no network; model list and the
+"测试一下" call are answered in-process), and it takes commands on stdin
+(rust/crates/xxt-desktop/src/promo.rs): find / glide / down / up / text / rec / mark / stop.
+Isolation: temporary APPDATA / LOCALAPPDATA / USERPROFILE, own settings organisation (removed at
+the end), test Uninstall key, statistics / rules / update check off, the window outside every
+screen. Input goes to that window only (Slint events), never to the user's desktop.
 """
 from __future__ import annotations
 
-import ctypes
-import functools
+import configparser
 import http.server
 import json
 import os
-import queue
-import random
+import re
 import shutil
 import subprocess
 import sys
 import tempfile
 import threading
 import time
-from ctypes import wintypes
+import winreg
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent
+RUST = ROOT / "rust"
+BIN = RUST / "target" / "promo"
 SHOTS = HERE / "shots"
 REC = SHOTS / "rec"
 ORG = "XxtplusPromo"
-FPS = 30
-MODE = sys.argv[1] if len(sys.argv) > 1 else "demo"
-THEME = sys.argv[2] if len(sys.argv) > 2 else "light"
-
-TMP = Path(tempfile.mkdtemp(prefix="xxtplus-rec-"))
-os.environ.update({
-    "APPDATA": str(TMP),
-    "CHAOXING_DESKTOP_SETTINGS_ORG": ORG,
-    "USERNAME": "xxtplus-promo",
-    "XXTPLUS_TELEMETRY_URL": "off",
-    "XXTPLUS_HOTFIX": "off",
-    "XXTPLUS_UPDATE_CHECK": "0",
-    "CHAOXING_DESKTOP_FAKE_WORKER": str(HERE / "fake_run_worker.py"),
-    "PROMO_PACED": "1",
-})
-if MODE in ("tutorial", "probe-guide"):
-    os.environ["CHAOXING_DESKTOP_ONBOARDING"] = "1"
-sys.path.insert(0, str(ROOT))
-os.chdir(ROOT)
+APP_NAME = "学习通PLUS"
+TEST_KEY = "XueXiTongPlusPromo"
+INSTALL_DIR = Path("D:/Programs") / APP_NAME          # LOCALAPPDATA=D:\ while recording the installer
+ONBOARDING_VERSION = 5                                 # xxt-desktop/src/app.rs
+DISCLAIMER_VERSION = 1
+NO_WINDOW = 0x08000000
 
 
 def ffmpeg() -> str:
@@ -64,555 +54,462 @@ def ffmpeg() -> str:
     return str(next(tools.glob("ffmpeg-*.exe")))
 
 
+def build() -> None:
+    subprocess.run(["cargo", "build", "--profile", "promo", "-p", "xxt-desktop", "-p", "xxt-setup",
+                    "--features", "xxt-desktop/promo xxt-setup/promo"], cwd=RUST, check=True)
+
+
+# ---------- the made-up lectures (video preview) ----------
+class Lectures(http.server.SimpleHTTPRequestHandler):
+    """…/promo/<clip>.mp4 → shots/lecture/<clip>.mp4, with Range (the video player seeks)."""
+
+    def log_message(self, *a) -> None:
+        pass
+
+    def do_GET(self) -> None:
+        # "/s1.cldisk.com/promo/x.mp4" (desktop test origin) or "http://s1.cldisk.com/promo/x.mp4" (phone proxy)
+        name = self.path.split("?")[0].rsplit("/", 1)[-1]
+        f = SHOTS / "lecture" / name
+        if not re.fullmatch(r"[a-z]+\.mp4", name) or not f.is_file():
+            self.send_error(404)
+            return
+        data = f.read_bytes()
+        m = re.match(r"bytes=(\d*)-(\d*)", self.headers.get("Range", ""))
+        if m:
+            a = int(m.group(1) or 0)
+            b = min(int(m.group(2)) if m.group(2) else len(data) - 1, len(data) - 1)
+            self.send_response(206)
+            self.send_header("Content-Range", f"bytes {a}-{b}/{len(data)}")
+            body = data[a:b + 1]
+        else:
+            self.send_response(200)
+            body = data
+        self.send_header("Content-Type", "video/mp4")
+        self.send_header("Accept-Ranges", "bytes")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        try:
+            self.wfile.write(body)
+        except OSError:
+            pass
+
+
 def lecture_server() -> str:
-    handler = functools.partial(http.server.SimpleHTTPRequestHandler, directory=str(SHOTS / "lecture"))
-    handler.log_message = lambda *a: None
-    server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), handler)
+    server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Lectures)
     threading.Thread(target=server.serve_forever, daemon=True).start()
     return f"http://127.0.0.1:{server.server_address[1]}"
 
 
-def write_config() -> None:
-    data = TMP / "ChaoxingDesktop"
-    data.mkdir(parents=True, exist_ok=True)
-    from core import secret
+# ---------- isolation ----------
+class Sandbox:
+    def __init__(self, theme: str = "light", guide: bool = False, signed_in: bool = True) -> None:
+        self.tmp = Path(tempfile.mkdtemp(prefix="xxtplus-rec-"))
+        for d in ("Roaming", "Local", "Profile/Desktop"):
+            (self.tmp / d).mkdir(parents=True, exist_ok=True)
+        self.env = dict(os.environ, **{
+            "APPDATA": str(self.tmp / "Roaming"),
+            "LOCALAPPDATA": str(self.tmp / "Local"),
+            "USERPROFILE": str(self.tmp / "Profile"),
+            "CHAOXING_DESKTOP_SETTINGS_ORG": ORG,
+            "XXTPLUS_UNINSTALL_KEY": TEST_KEY,
+            "XXTPLUS_TELEMETRY_URL": "off",
+            "XXTPLUS_HOTFIX": "off",
+            "XXTPLUS_UPDATE_CHECK": "0",
+            "XXTPLUS_WINDOW_POS": "20000,20000",
+            "XXTPLUS_PROMO_CONTROL": "1",
+            "XXTPLUS_PROMO_FFMPEG": ffmpeg(),
+            "XXTPLUS_TEST_ORIGIN": lecture_server(),
+        })
+        self.prefs(theme, guide)
+        self.config(signed_in)
 
-    cfg = secret.read_config(ROOT / "config_template.ini")
-    cfg.set("common", "course_list", "")
-    if MODE not in ("tutorial", "probe-guide"):
-        cfg.set("common", "username", "13800000000")
-        cfg.set("common", "password", "promo-demo-only")
-        cfg.set("tiku", "provider", "AI")
-        cfg.set("tiku", "endpoint", "https://api.deepseek.com/v1")
-        cfg.set("tiku", "key", "sk-promo-demo-only")
-        cfg.set("tiku", "model", "deepseek-chat")
-    secret.write_config(cfg, data / "config.ini")
+    def prefs(self, theme: str, guide: bool) -> None:
+        values = {"telemetry/asked": "true", "ui/theme": theme, "ui/previewMode": "single", "ui/splash": "false",
+                  "ui/closeAction": "quit", "ui/trayHintShown": "true", "update/autoCheck": "false",
+                  "window/width": "1440", "window/height": "900", "window/maximized": "false"}
+        if not guide:
+            values.update({"onboarding/done": "true", "onboarding/version": str(ONBOARDING_VERSION),
+                           "onboarding/disclaimerVersion": str(DISCLAIMER_VERSION)})
+        base = rf"Software\{ORG}\{APP_NAME}"
+        for k, v in values.items():
+            group, name = k.split("/")
+            with winreg.CreateKey(winreg.HKEY_CURRENT_USER, base + "\\" + group) as key:
+                winreg.SetValueEx(key, name, 0, winreg.REG_SZ, v)
 
-
-def stub_network() -> None:
-    """The answer-source page asks the provider for its model list and can send a test question.
-    For the recording both answer from here."""
-    from ui import cloudmodels
-
-    def list_models(endpoint, key, proxy="", timeout=15):
-        time.sleep(0.7)
-        return ["deepseek-chat", "deepseek-reasoner"]
-
-    def test_chat(endpoint, key, model, proxy="", timeout=30):
-        time.sleep(1.1)
-        return ""
-
-    cloudmodels.list_models = list_models
-    cloudmodels.test_chat = test_chat
-
-
-# ---------- window grabbing ----------
-user32 = ctypes.windll.user32
-gdi32 = ctypes.windll.gdi32
-
-
-class BITMAPINFOHEADER(ctypes.Structure):
-    _fields_ = [("biSize", wintypes.DWORD), ("biWidth", wintypes.LONG), ("biHeight", wintypes.LONG),
-                ("biPlanes", wintypes.WORD), ("biBitCount", wintypes.WORD), ("biCompression", wintypes.DWORD),
-                ("biSizeImage", wintypes.DWORD), ("biXPelsPerMeter", wintypes.LONG),
-                ("biYPelsPerMeter", wintypes.LONG), ("biClrUsed", wintypes.DWORD),
-                ("biClrImportant", wintypes.DWORD)]
-
-
-class Grabber:
-    def __init__(self, hwnd: int) -> None:
-        rect = wintypes.RECT()
-        user32.GetWindowRect(hwnd, ctypes.byref(rect))
-        self.hwnd = hwnd
-        self.w, self.h = rect.right - rect.left, rect.bottom - rect.top
-        self.hdc = user32.GetWindowDC(hwnd)
-        self.mem = gdi32.CreateCompatibleDC(self.hdc)
-        self.bmp = gdi32.CreateCompatibleBitmap(self.hdc, self.w, self.h)
-        gdi32.SelectObject(self.mem, self.bmp)
-        self.info = BITMAPINFOHEADER(ctypes.sizeof(BITMAPINFOHEADER), self.w, -self.h, 1, 32, 0, 0, 0, 0, 0, 0)
-
-    def grab(self) -> bytes:
-        user32.PrintWindow(self.hwnd, self.mem, 2)  # PW_RENDERFULLCONTENT
-        buf = ctypes.create_string_buffer(self.w * self.h * 4)
-        gdi32.GetDIBits(self.mem, self.bmp, 0, self.h, buf, ctypes.byref(self.info), 0)
-        return buf.raw
+    def config(self, signed_in: bool) -> None:
+        data = self.tmp / "Roaming" / "ChaoxingDesktop"
+        data.mkdir(parents=True, exist_ok=True)
+        cfg = configparser.ConfigParser(interpolation=None)
+        cfg.read(ROOT / "config_template.ini", encoding="utf-8")
+        cfg.set("common", "course_list", "")
+        if signed_in:
+            cfg.set("common", "username", "13800000000")
+            cfg.set("common", "password", "promo-demo-only")
+            cfg.set("tiku", "provider", "AI")
+            cfg.set("tiku", "endpoint", "https://api.deepseek.com/v1")
+            cfg.set("tiku", "key", "sk-promo-demo-only")
+            cfg.set("tiku", "model", "deepseek-chat")
+        with open(data / "config.ini", "w", encoding="utf-8") as f:
+            cfg.write(f)
 
     def close(self) -> None:
-        gdi32.DeleteObject(self.bmp)
-        gdi32.DeleteDC(self.mem)
-        user32.ReleaseDC(self.hwnd, self.hdc)
+        delete_tree(winreg.HKEY_CURRENT_USER, rf"Software\{ORG}")
+        delete_tree(winreg.HKEY_CURRENT_USER, rf"Software\Microsoft\Windows\CurrentVersion\Uninstall\{TEST_KEY}")
+        shutil.rmtree(self.tmp, ignore_errors=True)
 
 
-class Recorder:
-    """Grabs on a timer; a writer thread turns the grabs into constant-rate video (a late grab is
-    repeated, so time in the file is wall-clock time)."""
+def delete_tree(root, path: str) -> None:
+    try:
+        with winreg.OpenKey(root, path, 0, winreg.KEY_ALL_ACCESS) as k:
+            while True:
+                try:
+                    sub = winreg.EnumKey(k, 0)
+                except OSError:
+                    break
+                delete_tree(root, path + "\\" + sub)
+        winreg.DeleteKey(root, path)
+    except FileNotFoundError:
+        pass
 
-    def __init__(self, hwnd: int, name: str, scale: float) -> None:
-        self.g = Grabber(hwnd)
-        self.scale = scale
-        REC.mkdir(parents=True, exist_ok=True)
-        self.path = REC / f"{name}.mp4"
-        self.proc = subprocess.Popen(
-            [ffmpeg(), "-y", "-loglevel", "error", "-f", "rawvideo", "-pix_fmt", "bgra",
-             "-s", f"{self.g.w}x{self.g.h}", "-r", str(FPS), "-i", "-",
-             "-c:v", "libx264", "-preset", "veryfast", "-crf", "10", "-pix_fmt", "yuv420p", str(self.path)],
-            stdin=subprocess.PIPE)
-        self.q: queue.Queue = queue.Queue(maxsize=8)
-        self.frames: list = []            # per written frame: [x, y, pressed]
-        self.events: list = []            # {"f": frame, "kind": ..., ...}
-        self.t0 = 0.0
-        self.written = 0
-        self.grab_ms: list = []
-        self.cursor = (0.0, 0.0, 0)
-        self.thread = threading.Thread(target=self._write, daemon=True)
-        self.thread.start()
 
-    def start(self) -> None:
-        self.t0 = time.perf_counter()
-
-    def now_frame(self) -> int:
-        return int((time.perf_counter() - self.t0) * FPS + 0.5)
-
-    def tick(self) -> None:
-        a = time.perf_counter()
-        data = self.g.grab()
-        self.grab_ms.append((time.perf_counter() - a) * 1000)
-        self.q.put((self.now_frame(), data, self.cursor))
-
-    def event(self, kind: str, **kw) -> None:
-        self.events.append({"f": self.now_frame(), "kind": kind, **kw})
-
-    def _write(self) -> None:
-        while True:
-            item = self.q.get()
-            if item is None:
+# ---------- driving a window ----------
+class App:
+    def __init__(self, exe: Path, env: dict, args: list[str] | None = None) -> None:
+        self.proc = subprocess.Popen([str(exe), *(args or [])], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                                     stderr=subprocess.DEVNULL, env=env, text=True, encoding="utf-8",
+                                     creationflags=NO_WINDOW)
+        self.pos = (0.0, 0.0)
+        for _ in range(100):                 # the window answers once it is up
+            time.sleep(0.2)
+            if self.cmd("size", check=False).startswith("ok"):
                 break
-            idx, data, cur = item
-            x, y, p = cur
-            while self.written <= idx:
-                self.proc.stdin.write(data)
-                self.frames.append([round(x * self.scale, 1), round(y * self.scale, 1), p])
-                self.written += 1
+        w, h, self.scale = self.cmd("size").split()
+        self.size = (int(w), int(h))
 
-    def stop(self, extra: dict) -> None:
-        self.q.put(None)
-        self.thread.join()
-        self.proc.stdin.close()
-        self.proc.wait()
-        self.g.close()
-        meta = {"fps": FPS, "size": [self.g.w, self.g.h], "scale": self.scale, "frames": self.frames,
-                "events": self.events, **extra}
-        self.path.with_suffix(".json").write_text(json.dumps(meta, ensure_ascii=False), encoding="utf-8")
-        ms = sorted(self.grab_ms)
-        print(f"recorded {self.path.name}: {self.written} frames ({self.written / FPS:.1f} s), "
-              f"grab median {ms[len(ms) // 2]:.0f} ms, p95 {ms[int(len(ms) * 0.95)]:.0f} ms", flush=True)
+    def cmd(self, line: str, check: bool = True) -> str:
+        if self.proc.poll() is not None:
+            raise RuntimeError("the window has quit")
+        self.proc.stdin.write(line + "\n")
+        self.proc.stdin.flush()
+        while True:
+            out = self.proc.stdout.readline()
+            if not out:
+                raise RuntimeError("the window has quit")
+            if out.startswith(("ok", "err")):
+                out = out.rstrip("\n")
+                if check and out.startswith("err"):
+                    raise RuntimeError(f"{line}: {out}")
+                return out[3:] if out.startswith("ok ") else ("" if out == "ok" else out)
+
+    def probe(self) -> list:
+        return json.loads(self.cmd("probe"))
+
+    def find(self, text: str, index: int = 0, where=None, timeout: float = 6.0) -> list[float]:
+        end = time.time() + timeout
+        while True:
+            if text.endswith("*"):              # prefix (long placeholders)
+                found = [r for l, r in self.probe() if l.startswith(text[:-1])]
+            else:
+                found = json.loads(self.cmd("find " + text))
+            rects = [r for r in found if where is None or where(r)]
+            if len(rects) > index:
+                return rects[index]
+            if time.time() > end:
+                seen = [f"{l[:30]!r}@{int(r[0])},{int(r[1])}" for l, r in self.probe() if not l.startswith("")]
+                raise RuntimeError(f"not found: {text!r}; on screen: {' '.join(seen[-60:])}")
+            time.sleep(0.2)
+
+    @staticmethod
+    def center(r) -> tuple[float, float]:
+        return r[0] + r[2] / 2, r[1] + r[3] / 2
+
+    def glide(self, p, dur: float = 0.8) -> None:
+        self.cmd(f"glide {p[0]:.1f} {p[1]:.1f} {int(dur * 1000)}")
+        time.sleep(dur + 0.03)
+        self.pos = p
+
+    def press(self, target, mark: str = "", dur: float = 0.8, settle: float = 0.18, **find) -> list[float]:
+        r = self.find(target, **find) if isinstance(target, str) else target
+        self.glide(self.center(r), dur)
+        time.sleep(settle)
+        if mark:
+            self.mark(mark, rect=r)
+        self.cmd("down")
+        time.sleep(0.09)
+        self.cmd("up")
+        return r
+
+    def type(self, text: str, cps: float = 13.0) -> None:
+        import random
+        for ch in text:
+            self.cmd("text " + ch)
+            time.sleep(random.uniform(0.6, 1.4) / cps)
+
+    def wheel(self, notches: int, gap: float = 0.06) -> None:
+        for _ in range(abs(notches)):
+            self.cmd(f"wheel {120 if notches > 0 else -120}")
+            time.sleep(gap)
+
+    def mark(self, name: str, text: str = "", rect=None) -> None:
+        if rect is not None:
+            # the recorder knows the frame; the rectangle comes from here
+            self.cmd(f"mark {name}")
+            self.rects[name] = rect
+        else:
+            self.cmd(f"mark {name} {text}".rstrip())
+
+    def ui(self, step: str) -> None:
+        self.cmd("ui " + step)
+
+    def rec(self, name: str) -> None:
+        REC.mkdir(parents=True, exist_ok=True)
+        self.rec_name = name
+        self.rects: dict = {}
+        self.cmd(f"rec {REC / (name + '.mp4')}")
+
+    def stop(self) -> None:
+        print(self.rec_name, self.cmd("stop"), flush=True)
+        path = REC / (self.rec_name + ".json")
+        meta = json.loads(path.read_text(encoding="utf-8"))
+        for e in meta["events"]:
+            if e["kind"] == "mark" and e.get("rect") is None and e["name"] in self.rects:
+                e["rect"] = self.rects[e["name"]]
+        path.write_text(json.dumps(meta), encoding="utf-8")
+
+    def snap(self, path: Path) -> None:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        self.cmd(f"snap {path}")
+
+    def quit(self) -> None:
+        try:
+            self.cmd("quit", check=False)
+        except RuntimeError:
+            pass
+        try:
+            self.proc.wait(10)
+        except subprocess.TimeoutExpired:
+            self.proc.kill()
+
+
+def desktop(box: Sandbox) -> App:
+    return App(BIN / "xxt-desktop.exe", box.env)
+
+
+# ---------- scripts ----------
+def demo(theme: str) -> None:
+    box = Sandbox(theme)
+    app = desktop(box)
+    try:
+        time.sleep(2.0)
+        app.glide((1180, 760), 0.01)
+        app.rec("demo" + ("" if theme == "light" else "-" + theme))
+        time.sleep(1.2)
+        app.press("开始运行", "start", dur=1.0)
+        time.sleep(1.4)
+        app.glide((1500, 600), 1.6)        # the video preview
+        time.sleep(5.6)
+        app.press("答题", "panel-work", dur=1.0, where=lambda r: r[1] < 200)   # the quiz: 查找中 → filled → 100 分
+        time.sleep(7.5)
+        app.press("视频", "panel-video", dur=0.9, where=lambda r: r[1] < 200)
+        time.sleep(2.0)
+        app.glide((420, 760), 1.4)          # tasks and log, network drop
+        time.sleep(9.5)
+        app.press("设置", "nav-settings", dur=1.0, where=lambda r: r[1] < 70)
+        time.sleep(1.4)
+        app.press("外观与动画", "look", dur=0.9)
+        time.sleep(1.2)
+        app.press("深色" if theme == "light" else "浅色", "dark", dur=0.9)
+        time.sleep(1.8)
+        app.press("运行", "nav-run", dur=1.0, where=lambda r: r[1] < 70)
+        time.sleep(5.0)
+        app.mark("end")
+        app.stop()
+    finally:
+        app.quit()
+        box.close()
+
+
+def tutorial() -> None:
+    box = Sandbox("light", guide=True, signed_in=False)
+    app = desktop(box)
+    try:
+        time.sleep(2.0)
+        app.glide((1180, 900), 0.01)
+        app.rec("tutorial")
+        time.sleep(1.5)
+        app.mark("welcome")
+        time.sleep(2.5)
+        # 1 欢迎与声明: the first words typed, then the rest at once
+        full = disclaimer()
+        app.press("在这里输入声明内容", "disclaimer-input", dur=1.0)
+        full = full.replace("\n", " ")              # one command per line; whitespace is not compared
+        app.type(full[:26], cps=14)
+        app.mark("disclaimer-skip")
+        app.cmd("paste " + full[26:])
+        time.sleep(1.6)
+        app.press("开始设置", "next-1", dur=0.9)
+        time.sleep(1.4)
+        # 2 账号
+        app.press("手机号或学号", "account-user", dur=1.0)
+        app.type("13800000000", cps=11)
+        time.sleep(0.4)
+        app.press("学习通密码", "account-password", dur=0.7)
+        app.type("promo-demo-8", cps=12)
+        time.sleep(1.0)
+        app.press("下一步", "next-2", dur=0.9)
+        time.sleep(1.4)
+        # 3 答题来源: AI → DeepSeek → Key → model → 测试一下
+        app.press("AI 大模型", "answer-ai", dur=1.0)
+        time.sleep(1.0)
+        answer_source(app)
+        app.press("下一步", "next-3", dur=1.0)
+        time.sleep(1.6)
+        # 4 开始使用
+        app.press("开始使用", "finish", dur=1.0, where=lambda r: r[1] > 900)
+        time.sleep(2.0)
+        # 识别课程: read the course list, tick two, confirm (the step the 1.3.5 tutorial missed)
+        app.press("识别课程", "detect", dur=1.0)
+        app.find("全选", timeout=10)
+        time.sleep(1.2)
+        app.mark("courses")
+        app.press("大学物理（上）", "course-1", dur=0.9)
+        time.sleep(0.5)
+        app.press("大学英语（二）", "course-2", dur=0.7)
+        time.sleep(0.9)
+        app.press("使用所选*", "courses-ok", dur=0.9)
+        time.sleep(1.8)
+        app.mark("course-ids", "点“识别课程”自动读取，或手动填写；多个 ID 用英文逗号分隔，留空学习全部")
+        app.press("开始运行", "start", dur=1.0)
+        time.sleep(22.0)
+        app.mark("end")
+        app.stop()
+    finally:
+        app.quit()
+        box.close()
+
+
+def disclaimer() -> str:
+    """The text the guide asks for (xxt-desktop/src/app.rs DISCLAIMER; whitespace is not compared)."""
+    src = (RUST / "crates" / "xxt-desktop" / "src" / "app.rs").read_text(encoding="utf-8")
+    body = re.search(r'pub const DISCLAIMER: &str = "(.*?)";', src, re.S).group(1)
+    body = re.sub(r"\\\n\s*", "", body)          # Rust's backslash-newline continuations
+    return body.replace(r"\n", "\n").replace(r"\"", '"').replace("\\\\", "\\")
+
+
+def answer_source(app: App) -> None:
+    app.press("选择服务商", "provider", dur=0.9)
+    time.sleep(1.3)
+    app.press("DeepSeek", "deepseek", dur=0.9)
+    time.sleep(1.0)
+    app.press("在服务商的网站创建*", "api-key", dur=0.9)
+    time.sleep(0.5)
+    app.cmd("paste sk-7f3a9c2e5b8d41f6a0c4e9b2d7f1a3c8")     # keys are pasted (made up; nothing is sent)
+    time.sleep(2.4)
+    app.press("deepseek-chat", "model", dur=0.8)
+    time.sleep(0.9)
+    app.press("测试一下", "test", dur=0.8)
+    time.sleep(2.4)
+
+
+def setup() -> None:
+    """The installer, into D:\\Programs\\学习通PLUS (no user name on screen), test Uninstall key."""
+    if INSTALL_DIR.exists():
+        raise SystemExit(f"{INSTALL_DIR} already exists; not touching it")
+    box = Sandbox("light")
+    env = dict(box.env, LOCALAPPDATA="D:\\")
+    payload = next((ROOT / "dist").glob("XueXiTong-Plus-Setup-*.exe"))
+    app = App(BIN / "xxt-setup.exe", env, ["--payload", str(payload)])
+    try:
+        time.sleep(1.5)
+        app.glide((app.size[0] * 0.6, app.size[1] * 0.8), 0.01)
+        app.rec("setup")
+        time.sleep(1.6)
+        app.mark("welcome")
+        for name, label in [("next-1", "开始"), ("agree", "我接受许可协议和使用须知"), ("next-2", "下一步"), ("install", "安装")]:
+            app.press(label, name, dur=0.9)
+            time.sleep(1.4)
+        app.find("安装完成", timeout=60)
+        time.sleep(1.0)
+        app.mark("done")
+        time.sleep(2.5)
+        app.mark("end")
+        app.stop()
+    finally:
+        app.quit()
+        box.close()
+        remove_install()
+
+
+def remove_install() -> None:
+    """Only the folder this script installed (it has the installer's marker file)."""
+    if (INSTALL_DIR / ".xxtplus-install").is_file():
+        shutil.rmtree(INSTALL_DIR, ignore_errors=True)
+        try:
+            INSTALL_DIR.parent.rmdir()          # D:\Programs, if it is empty now
+        except OSError:
+            pass
+
+
+def shots() -> None:
+    """README / site screenshots, light and dark: running panel (video, quiz) and settings pages."""
+    out = SHOTS / "desktop"
+    for theme in ("light", "dark"):
+        box = Sandbox(theme)
+        app = desktop(box)
+        try:
+            time.sleep(2.0)
+            app.press("开始运行", dur=0.01)
+            time.sleep(12.8)                    # the quiz is filled in
+            app.ui("panel=work")
+            time.sleep(0.8)
+            app.snap(out / f"{theme}-run-work.png")
+            app.ui("panel=video")
+            time.sleep(8.0)                     # the second lecture is playing
+            app.snap(out / f"{theme}-run.png")
+            app.press("停止", dur=0.01)         # settings are locked while running
+            app.press("停止", dur=0.01, where=lambda r: r[1] > 300)   # the confirmation
+            app.find("开始运行", timeout=30)
+            time.sleep(1.0)
+            app.press("设置", dur=0.01, where=lambda r: r[1] < 70)
+            for name, label in [("account", "账号"), ("tiku", "答题来源"), ("auto", "自动完成"), ("data", "数据与隐私")]:
+                app.press(label, dur=0.01, where=lambda r: r[0] < 700)
+                time.sleep(0.8)
+                app.snap(out / f"{theme}-settings-{name}.png")
+        finally:
+            app.quit()
+            box.close()
+
+
+def probe(guide: bool) -> None:
+    box = Sandbox("light", guide=guide, signed_in=not guide)
+    app = desktop(box)
+    try:
+        time.sleep(2.5)
+        for label, r in app.probe():
+            print(f"{r[0]:7.1f} {r[1]:7.1f} {r[2]:6.1f} {r[3]:6.1f}  {label[:70]!r}")
+        app.snap(SHOTS / "probe.png")
+    finally:
+        app.quit()
+        box.close()
 
 
 def main() -> None:
-    write_config()
-    stub_network()
-    os.environ["PROMO_LECTURE_URL"] = lecture_server()
-
-    from PySide6.QtCore import QEvent, QObject, QPoint, QPointF, QSettings, Qt, QTimer
-    from PySide6.QtGui import QGuiApplication, QKeyEvent, QMouseEvent, QWheelEvent
-    from PySide6.QtQuick import QQuickItem
-
-    import gui
-    from ui import startup as startup_mod
-    from ui.controller import DISCLAIMER_VERSION, ONBOARDING_VERSION
-
-    QGuiApplication.setOrganizationName(ORG)
-    QGuiApplication.setApplicationName(startup_mod.APP_NAME)
-    s = QSettings(ORG, startup_mod.APP_NAME)
-    s.clear()
-    prefs = {"telemetry/asked": True, "ui/theme": THEME, "ui/previewMode": "single", "ui/splash": False,
-             "ui/closeAction": "quit", "ui/trayHintShown": True,
-             "window/width": 1440, "window/height": 900, "window/maximized": False}
-    if MODE not in ("tutorial", "probe-guide"):
-        prefs.update({"onboarding/done": True, "onboarding/version": ONBOARDING_VERSION,
-                      "onboarding/disclaimerVersion": DISCLAIMER_VERSION})
-    for k, v in prefs.items():
-        s.setValue(k, v)
-    s.sync()
-
-    def reveal(loader) -> None:
-        window = loader.main_window
-        if window is None:
-            return
-        right = max(sc.geometry().right() for sc in QGuiApplication.screens())
-        window.setPosition(QPoint(right + 400, 0))
-        window.setProperty("visible", True)
-        loader._log_startup()
-
-    startup_mod.StartupLoader._reveal = reveal
-    original_start = startup_mod.StartupLoader.start
-
-    def start(loader) -> None:
-        original_start(loader)
-        loader._promo_driver = Driver(loader)
-        QTimer.singleShot(500, loader._promo_driver.wait_ready)
-
-    startup_mod.StartupLoader.start = start
-
-    class Driver:
-        def __init__(self, loader) -> None:
-            self.loader = loader
-            self.cur = QPointF(1180, 760)
-            self.buttons = Qt.NoButton
-            self.rec: Recorder | None = None
-            self.timer = None
-
-        # ----- set-up -----
-        def wait_ready(self) -> None:
-            w = self.loader.main_window
-            if w is None or not w.property("visible"):
-                QTimer.singleShot(300, self.wait_ready)
-                return
-            self.win = w
-            self.ctl = self.loader.controller
-            self.ctl._video_proxy.allowed_hosts = tuple(self.ctl._video_proxy.allowed_hosts) + ("127.0.0.1",)
-            right = max(sc.geometry().right() for sc in QGuiApplication.screens())
-            w.setPosition(QPoint(right + 400, 0))
-            QTimer.singleShot(1500, self.begin)
-
-        def begin(self) -> None:
-            script = {"demo": self.demo, "tutorial": self.tutorial, "probe": self.probe,
-                      "probe-guide": self.probe}[MODE]()
-            if not MODE.startswith("probe"):
-                self.rec = Recorder(int(self.win.winId()), MODE + ("" if THEME == "light" else "-" + THEME),
-                                    self.win.devicePixelRatio())
-                self.rec.cursor = (self.cur.x(), self.cur.y(), 0)
-                self.rec.start()
-                self.timer = QTimer()
-                self.timer.setTimerType(Qt.PreciseTimer)
-                self.timer.timeout.connect(self.rec.tick)
-                self.timer.start(int(1000 / FPS))
-            self.run(script)
-
-        def run(self, gen) -> None:
-            def step() -> None:
-                try:
-                    delay = next(gen)
-                except StopIteration:
-                    return
-                except Exception as exc:  # noqa: BLE001 - report and end cleanly
-                    import traceback
-                    traceback.print_exc()
-                    print("script failed:", exc, flush=True)
-                    self.finish()
-                    return
-                QTimer.singleShot(max(0, int(delay * 1000)), step)
-            step()
-
-        def finish(self) -> None:
-            if self.timer:
-                self.timer.stop()
-            if self.rec:
-                self.rec.stop({"theme": THEME})
-                self.rec = None
-            try:
-                self.ctl.stopRun()
-            except Exception:  # noqa: BLE001
-                pass
-            QTimer.singleShot(800, lambda: (self.ctl.shutdown(), QGuiApplication.quit()))
-
-        # ----- finding things -----
-        def top(self):
-            it = self.win.contentItem()
-            while it.parentItem() is not None:
-                it = it.parentItem()
-            return it                     # includes the overlay (dialogs, popups)
-
-        def walk(self, root=None):
-            stack = [root or self.top()]
-            while stack:
-                it = stack.pop()
-                yield it
-                stack.extend(reversed(it.childItems()))
-
-        def rect(self, it) -> tuple:
-            tl = it.mapToScene(QPointF(0, 0))
-            return (tl.x(), tl.y(), it.width(), it.height())
-
-        def shown(self, it) -> bool:
-            if not it.isVisible() or it.width() <= 0 or it.height() <= 0:
-                return False
-            x, y, w, h = self.rect(it)
-            if x + w <= 0 or y + h <= 0 or x >= self.win.width() or y >= self.win.height():
-                return False
-            p = it
-            while p is not None:
-                if p.opacity() < 0.05:
-                    return False
-                p = p.parentItem()
-            return True
-
-        def find(self, text: str = "", placeholder: str = "", name: str = "", where=None, index: int = 0,
-                 root=None):
-            hits = []
-            for it in self.walk(root):
-                if name and it.objectName() != name:
-                    continue
-                if text and str(it.property("text") or "") != text:
-                    continue
-                if placeholder and str(it.property("placeholderText") or "") != placeholder:
-                    continue
-                if not self.shown(it):
-                    continue
-                r = self.rect(it)
-                if where and not where(r):
-                    continue
-                hits.append(it)
-            if len(hits) <= index:
-                raise RuntimeError(f"not found: text={text!r} placeholder={placeholder!r} name={name!r}")
-            return hits[index]
-
-        def center(self, it) -> QPointF:
-            x, y, w, h = self.rect(it)
-            return QPointF(x + w / 2, y + h / 2)
-
-        def mark(self, label: str, it=None, rect=None) -> None:
-            if self.rec is None:
-                return
-            r = self.rect(it) if it is not None else rect
-            sc = self.rec.scale
-            self.rec.event("mark", name=label, rect=[round(v * sc, 1) for v in r] if r else None)
-
-        # ----- input -----
-        def send(self, kind, buttons, button=Qt.NoButton) -> None:
-            ev = QMouseEvent(kind, self.cur, self.win.mapToGlobal(self.cur), button, buttons, Qt.NoModifier)
-            ev.setTimestamp(int(time.monotonic() * 1000))
-            QGuiApplication.sendEvent(self.win, ev)
-
-        def set_cursor(self, p: QPointF) -> None:
-            self.cur = QPointF(p)
-            if self.rec:
-                self.rec.cursor = (p.x(), p.y(), 1 if self.buttons != Qt.NoButton else 0)
-            self.send(QEvent.MouseMove, self.buttons)
-
-        def move(self, target, dur: float = 0.8):
-            if isinstance(target, QQuickItem):
-                target = self.center(target)
-            a, b = QPointF(self.cur), QPointF(target)
-            # a slight arc, like a hand
-            mx, my = (a.x() + b.x()) / 2, (a.y() + b.y()) / 2
-            nx, ny = -(b.y() - a.y()) * 0.08, (b.x() - a.x()) * 0.08
-            t0 = time.perf_counter()
-            while True:
-                u = min(1.0, (time.perf_counter() - t0) / dur)
-                e = u * u * (3 - 2 * u)
-                e = 1 - (1 - e) ** 1.6
-                x = (1 - e) ** 2 * a.x() + 2 * (1 - e) * e * (mx + nx) + e * e * b.x()
-                y = (1 - e) ** 2 * a.y() + 2 * (1 - e) * e * (my + ny) + e * e * b.y()
-                self.set_cursor(QPointF(x, y))
-                if u >= 1.0:
-                    break
-                yield 1 / 60
-
-        def click(self, label: str = "", it=None):
-            if label and self.rec:
-                self.mark(label, it)
-            self.buttons = Qt.LeftButton
-            self.set_cursor(self.cur)
-            if self.rec:
-                self.rec.event("click", x=round(self.cur.x() * self.rec.scale, 1), y=round(self.cur.y() * self.rec.scale, 1))
-            self.send(QEvent.MouseButtonPress, Qt.LeftButton, Qt.LeftButton)
-            yield 0.09
-            self.buttons = Qt.NoButton
-            self.send(QEvent.MouseButtonRelease, Qt.NoButton, Qt.LeftButton)
-            self.set_cursor(self.cur)
-
-        def wheel(self, notches: int, gap: float = 0.06):
-            """Scroll under the cursor, one wheel notch at a time (negative = down)."""
-            from PySide6.QtCore import QPoint as _P
-            step = -120 if notches < 0 else 120
-            for _ in range(abs(notches)):
-                ev = QWheelEvent(self.cur, self.win.mapToGlobal(self.cur), _P(0, 0), _P(0, step), Qt.NoButton,
-                                 Qt.NoModifier, Qt.NoScrollPhase, False)
-                QGuiApplication.sendEvent(self.win, ev)
-                yield gap
-
-        def scroll_to(self, it, target: float = 520, dur: float = 0.7):
-            """Smoothly scroll the Flickable that holds it so its centre lands near target (window y)."""
-            fl = it.parentItem()
-            while fl is not None and fl.property("contentHeight") is None:
-                fl = fl.parentItem()
-            if fl is None:
-                raise RuntimeError("no scroll area around the item")
-            y0 = float(fl.property("contentY"))
-            room = max(0.0, float(fl.property("contentHeight")) - fl.height())
-            y1 = min(room, max(0.0, y0 + self.center(it).y() - target))
-            t0 = time.perf_counter()
-            while True:
-                u = min(1.0, (time.perf_counter() - t0) / dur)
-                e = 1 - (1 - u) ** 3
-                fl.setProperty("contentY", y0 + (y1 - y0) * e)
-                if u >= 1.0:
-                    break
-                yield 1 / 60
-
-        def press(self, it, label: str = "", dur: float = 0.8, settle: float = 0.18):
-            yield from self.move(it, dur)
-            yield settle
-            yield from self.click(label, it)
-
-        def key(self, text: str) -> None:
-            for kind in (QEvent.KeyPress, QEvent.KeyRelease):
-                QGuiApplication.sendEvent(self.win, QKeyEvent(kind, 0, Qt.NoModifier, text))
-
-        def type(self, it, text: str, cps: float = 13.0):
-            """Real key events to the focused field (so onTextEdited runs, like a person typing)."""
-            for ch in text:
-                self.key(ch)
-                if self.rec:
-                    self.rec.event("key")
-                yield random.uniform(0.6, 1.4) / cps
-            if text and not str(it.property("text") or "").endswith(text[-1:]) and str(it.property("placeholderText")) != "密码":
-                print("typing did not reach the field:", repr(it.property("text"))[:60], flush=True)
-
-        # ----- scripts -----
-        def snap_text(self, root=None) -> list:
-            return [str(it.property("text") or "") for it in self.walk(root)
-                    if it.property("placeholderText") is not None and self.shown(it)]
-
-        def snap(self, tag: str, root=None) -> None:
-            """Debug aid: the visible texts (json) and a picture of the window."""
-            from PIL import Image
-            g = Grabber(int(self.win.winId()))
-            REC.mkdir(parents=True, exist_ok=True)
-            Image.frombuffer("RGBA", (g.w, g.h), g.grab(), "raw", "BGRA", 0, 1).convert("RGB").save(REC / f"snap-{tag}.png")
-            g.close()
-            out = []
-            for it in self.walk(root):
-                t, ph = it.property("text"), it.property("placeholderText")
-                if (t or ph or it.objectName()) and self.shown(it):
-                    out.append({"text": str(t or "")[:80], "ph": str(ph or ""), "name": it.objectName(),
-                                "rect": [round(v) for v in self.rect(it)]})
-            (REC / f"snap-{tag}.json").write_text(json.dumps(out, ensure_ascii=False, indent=1), encoding="utf-8")
-
-        def probe(self):
-            yield 0.5
-            from PIL import Image
-            g = Grabber(int(self.win.winId()))
-            REC.mkdir(parents=True, exist_ok=True)
-            Image.frombuffer("RGBA", (g.w, g.h), g.grab(), "raw", "BGRA", 0, 1).convert("RGB").save(REC / "probe.png")
-            g.close()
-            out = []
-            for it in self.walk():
-                t = it.property("text")
-                ph = it.property("placeholderText")
-                if (t or ph or it.objectName()) and self.shown(it):
-                    out.append({"text": str(t or "")[:60], "ph": str(ph or ""), "name": it.objectName(),
-                                "type": type(it).__name__, "rect": [round(v) for v in self.rect(it)]})
-            (REC / "probe.json").parent.mkdir(parents=True, exist_ok=True)
-            (REC / "probe.json").write_text(json.dumps(out, ensure_ascii=False, indent=1), encoding="utf-8")
-            print("probe:", len(out), "items", flush=True)
-            self.finish()
-
-        def demo(self):
-            left_nav = lambda r: r[0] < 240
-            yield 1.0
-            self.mark("idle")
-            yield 1.2
-            yield from self.press(self.find(text="开始运行"), "start", dur=1.0)
-            yield 1.4
-            # watch: tasks, the quiz panel, the log
-            yield from self.move(QPointF(1060, 520), 1.6)
-            yield 9.0
-            yield from self.move(QPointF(980, 700), 1.4)
-            yield 6.0
-            yield from self.move(QPointF(420, 760), 1.4)
-            yield 9.5
-            # settings -> appearance -> dark
-            yield from self.press(self.find(text="设置", where=left_nav), "nav-settings", dur=1.0)
-            yield 1.4
-            yield from self.press(self.find(text="外观与动画"), "look", dur=0.9)
-            yield 1.2
-            yield from self.press(self.find(text="深色"), "dark", dur=0.9)
-            yield 1.8
-            yield from self.press(self.find(text="运行面板", where=left_nav), "nav-run", dur=1.0)
-            yield 5.0
-            self.mark("end")
-            self.finish()
-
-        def tutorial(self):
-            guide = self.find(name="guide")
-            g = lambda **kw: self.find(root=guide, **kw)
-            yield 1.5
-            self.mark("welcome")
-            yield 2.5
-            # 1 欢迎与声明: write the disclaimer (the first words typed, then the rest at once)
-            box = g(name="agreeInput")
-            yield from self.press(box, "disclaimer-input", dur=1.0)
-            full = ""
-            for it in self.walk(guide):
-                t = str(it.property("text") or "")
-                if t.startswith("1. ") and len(t) > 200 and self.shown(it):
-                    full = t
-                    break
-            yield from self.type(box, full[:26], cps=14)
-            self.mark("disclaimer-skip")
-            self.key(full[26:])
-            yield 1.6
-            yield from self.press(g(name="nextButton"), "next-1", dur=0.9)
-            yield 1.4
-            self.snap("account", guide)
-            # 2 账号
-            user = g(placeholder="手机号或学习通账号")
-            yield from self.press(user, "account-user", dur=1.0)
-            yield from self.type(user, "13800000000", cps=11)
-            yield 0.4
-            pw = g(placeholder="密码")
-            yield from self.press(pw, "account-password", dur=0.7)
-            yield from self.type(pw, "promo-demo-8", cps=12)
-            yield 1.0
-            yield from self.press(g(name="nextButton"), "next-2", dur=0.9)
-            yield 1.4
-            # 3 答题来源: AI
-            yield from self.press(g(text="AI 大模型"), "answer-ai", dur=1.0)
-            yield 1.0
-            yield from self.press(g(text="更换"), "provider", dur=0.9)
-            yield 1.3
-            yield from self.press(self.find(text="DeepSeek"), "deepseek", dur=0.9)
-            yield 1.0
-            key = g(placeholder="未填写")
-            yield from self.press(key, "api-key", dur=0.9)
-            yield from self.type(key, "sk-7f3a9c2e5b8d41f6a0c4e9b2d7f1a3c8", cps=16)
-            yield 2.4
-            # the model list came back: scroll down, pick one, test it
-            yield from self.move(QPointF(820, 520), 0.8)
-            chat = g(text="deepseek-chat")
-            yield from self.scroll_to(chat, target=470)
-            yield 0.5
-            yield from self.press(chat, "model", dur=0.8)
-            yield 0.3
-            if not self.ctl.property("cloudModel") and "deepseek-chat" not in str(self.snap_text(guide)):
-                print("model click did not land; using the same call", flush=True)
-                self.ctl.useCloudModel("deepseek-chat")
-            yield 0.6
-            test = g(text="测试一下")
-            yield from self.scroll_to(test, target=560)
-            yield 0.5
-            yield from self.press(test, "test", dur=0.8)
-            yield 2.4
-            yield from self.press(g(name="nextButton"), "next-3", dur=1.0)
-            yield 1.6
-            self.snap("finish", guide)
-            # 4 开始使用
-            yield from self.press(g(text="开始使用", where=lambda r: r[1] > 600), "finish", dur=1.0)
-            yield 2.0
-            yield from self.press(self.find(text="开始运行"), "start", dur=1.0)
-            yield 16.0
-            self.mark("end")
-            self.finish()
-
-    try:
-        gui.main()
-    except SystemExit:
-        pass
-    finally:
-        QSettings(ORG, startup_mod.APP_NAME).clear()
-        shutil.rmtree(TMP, ignore_errors=True)
+    mode = sys.argv[1] if len(sys.argv) > 1 else "demo"
+    arg = sys.argv[2] if len(sys.argv) > 2 else ""
+    if mode == "build":
+        build()
+    elif mode == "demo":
+        demo(arg or "light")
+    elif mode == "tutorial":
+        tutorial()
+    elif mode == "setup":
+        setup()
+    elif mode == "shots":
+        shots()
+    elif mode == "probe":
+        probe(arg == "guide")
+    else:
+        raise SystemExit(__doc__)
 
 
 if __name__ == "__main__":

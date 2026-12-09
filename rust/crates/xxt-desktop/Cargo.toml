@@ -10,6 +10,10 @@ build = "build.rs"
 name = "xxt-desktop"
 path = "src/main.rs"
 
+[features]
+# promo videos: a made-up run (xxt-core/src/promo.rs); never in a release
+promo = ["xxt-core/promo", "xxt-worker/promo", "dep:i-slint-backend-testing"]
+
 [dependencies]
 xxt-core.workspace = true
 xxt-winsetup.workspace = true
@@ -25,6 +29,8 @@ slint = { version = "1.14", default-features = false, features = ["std", "compat
 png.workspace = true
 ureq.workspace = true
 regex.workspace = true
+# promo/record.py finds buttons by their text (feature promo only); same version as slint
+i-slint-backend-testing = { version = "=1.19.1", default-features = false, optional = true }
 
 [target.'cfg(windows)'.dependencies]
 wry = { version = "0.58", default-features = false, features = ["os-webview"] }

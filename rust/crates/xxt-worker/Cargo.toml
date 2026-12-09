@@ -12,6 +12,10 @@ path = "src/lib.rs"
 name = "chaoxing-worker"
 path = "src/main.rs"
 
+[features]
+# promo videos: a made-up run (xxt-core/src/promo.rs); never in a release
+promo = ["xxt-core/promo"]
+
 [dependencies]
 xxt-core = { workspace = true, features = ["ocr"] }
 serde_json.workspace = true

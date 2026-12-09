@@ -1,6 +1,6 @@
 """Pictures for the README (docs/media, PNG) and the website (site/media, WebP) from promo/shots.
 
-Run after capture.py and the phone screenshots, and after render.py final (poster).
+Run after record.py shots (desktop), phone_record.py shots (phone) and edit.py demo web (poster).
 """
 from __future__ import annotations
 
@@ -13,7 +13,7 @@ ROOT = HERE.parent
 SHOTS = HERE / "shots"
 DOCS = ROOT / "docs" / "media"
 SITE = ROOT / "site" / "media"
-NAV_BAR = 2290          # phone screenshots: everything below is the system navigation bar
+NAV_BAR = 2274          # phone screenshots: everything below is the system navigation bar
 
 
 def shot(name: str) -> Image.Image:
@@ -58,8 +58,8 @@ def play_badge(im: Image.Image) -> Image.Image:
 def main() -> None:
     DOCS.mkdir(parents=True, exist_ok=True)
     SITE.mkdir(parents=True, exist_ok=True)
-    run_light, run_dark = shot("desktop-light-run.png"), shot("desktop-dark-run.png")
-    auto_light, auto_dark = shot("desktop-light-settings-auto.png"), shot("desktop-dark-settings-auto.png")
+    run_light, run_dark = shot("desktop/light-run-work.png"), shot("desktop/dark-run-work.png")
+    auto_light, auto_dark = shot("desktop/light-settings-auto.png"), shot("desktop/dark-settings-auto.png")
     poster = Image.open(HERE / "out" / "poster.png").convert("RGB")
 
     # README (same names as before where the picture shows the same thing)
@@ -74,8 +74,9 @@ def main() -> None:
     # website
     save_webp(run_light, "run-light.webp", 1800)
     save_webp(run_dark, "run-dark.webp", 1800)
-    save_webp(run_dark.crop((1150, 84, 2132, 1480)), "panel-dark.webp", 1000)
-    save_webp(run_light.crop((1150, 84, 2132, 1480)), "panel-light.webp", 1000)
+    panel = (985, 80, 2150, 1340)      # the right column (video / quiz) of the 2160x1350 window
+    save_webp(run_dark.crop(panel), "panel-dark.webp", 1000)
+    save_webp(run_light.crop(panel), "panel-light.webp", 1000)
     save_webp(auto_light, "settings-auto-light.webp", 1600)
     save_webp(auto_dark, "settings-auto-dark.webp", 1600)
     for name in ("light-tasks", "light-quiz", "light-data", "dark-quiz", "light-auto", "dark-auto"):

@@ -4,7 +4,9 @@
 
 ## 未发布
 
-- 无
+- 修复：开始引导的“账号”一步里，两个输入框被拉伸占满整张卡片（卡片按最长一页的高度排版，这一页没有顶部对齐）。`onboarding.slint` 的 `AccountPage` 加 `alignment: start`。
+- 宣传素材改为录制 1.3.6 的真实界面（以前是 1.3.5 的 Qt 界面）：cargo 特性 `promo`（默认关闭，发行构建和 CI 都不开）给 `xxt-core` 一份虚构的运行剧情和课程列表，给电脑版和安装程序一个从标准输入接收鼠标 / 键盘 / 录屏命令的控制通道（`xxt-desktop/src/promo.rs`）；手机用仪器测试 `PromoScript`（只有传 `-e promo true` 才运行，平时跳过）。构建配置 `[profile.promo]`（release + debug-assertions），gradle `-Pxxtplus.promo=true` 只用于调试包。录制脚本 `promo/record.py`、`promo/phone_record.py`，剪辑 `promo/edit.py`；删除只适用于旧界面的 `capture.py`、`fake_run_worker.py`、`render.py`、`timeline.py`、`audio.py`。对发行包没有影响。
+- 首页（README）和网站改为介绍 1.3.6（Rust 重写、体积、手机正式版、签名的任务规则、从 1.3.5 升级）；介绍视频、竖屏视频、电脑教程重新录制，新增手机教程；两个教程都包括“识别课程”。截图换成 1.3.6 界面。
 
 ## 1.3.6（未发布，Rust 重写）
 

@@ -189,6 +189,10 @@ fn client_for(base: &str, proxy: &str) -> Client {
 
 /// Model ids the key can use: GET <endpoint>/models. Err(sentence) on failure.
 pub fn list_models(endpoint: &str, key: &str, proxy: &str, timeout: f64) -> Result<Vec<String>, String> {
+    #[cfg(feature = "promo")]
+    if crate::promo::active() {
+        return Ok(crate::promo::models());
+    }
     let base = normalize_endpoint(endpoint);
     if !is_http(&base) {
         return Err("请先填写以 http:// 或 https:// 开头的接口地址".into());
@@ -255,6 +259,11 @@ pub fn chat_models(models: &[String]) -> (Vec<String>, usize) {
 
 /// Ask the model one tiny question. "" when it answered, else why not (one sentence).
 pub fn test_chat(endpoint: &str, key: &str, model: &str, proxy: &str, timeout: f64) -> String {
+    #[cfg(feature = "promo")]
+    if crate::promo::active() {
+        crate::stop::sleep(1.1);
+        return String::new();
+    }
     let base = normalize_endpoint(endpoint);
     if !is_http(&base) {
         return "请先选择服务商".into();

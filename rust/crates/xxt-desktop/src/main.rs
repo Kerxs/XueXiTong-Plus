@@ -12,6 +12,8 @@ mod fields;
 mod localmodels;
 mod prefs;
 mod preview;
+#[cfg(feature = "promo")]
+mod promo;
 mod tray;
 mod uiscript;
 mod uninstall;
@@ -253,6 +255,21 @@ fn main() {
             sync_maximized(a);
             updater::check_on_startup(a);
             uiscript::start();
+            #[cfg(feature = "promo")]
+            promo::start(
+                &a.w,
+                promo::Hooks {
+                    ui: Box::new(|step: &str| {
+                        let step = step.to_string();
+                        with_app(move |a| uiscript::do_step(a, &step))
+                    }),
+                    dark: {
+                        let w = a.w.as_weak();
+                        Box::new(move || w.upgrade().is_some_and(|w| w.global::<Theme>().get_dark()))
+                    },
+                    quit: Box::new(|| with_app(quit)),
+                },
+            );
             gui_log(&format!("startup: {:.2}s", started.elapsed().as_secs_f64()));
             xxt_core::telemetry::timing("perf.startup_s", started.elapsed().as_secs_f64());
         })

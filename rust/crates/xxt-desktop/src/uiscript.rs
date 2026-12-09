@@ -36,7 +36,7 @@ fn ss(s: &str) -> SharedString {
     SharedString::from(s)
 }
 
-fn do_step(a: &mut App, step: &str) {
+pub(crate) fn do_step(a: &mut App, step: &str) {
     let c = a.w.global::<Ctl>();
     let (k, v) = step.split_once('=').unwrap_or((step, ""));
     match k {

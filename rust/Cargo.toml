@@ -53,6 +53,12 @@ panic = "unwind"
 [profile.release.package.xxt-onnx]
 opt-level = 3
 
+# promo/record.py: release code plus the debug-only test paths (XXTPLUS_TEST_ORIGIN, fake worker)
+# that the recorder needs; built with --features promo into its own target folder, never shipped
+[profile.promo]
+inherits = "release"
+debug-assertions = true
+
 # the captcha tests run the model ~60 times; unoptimized that took minutes
 [profile.dev.package.xxt-onnx]
 opt-level = 3

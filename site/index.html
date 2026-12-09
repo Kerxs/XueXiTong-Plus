@@ -4,12 +4,12 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>学习通 PLUS</title>
-  <meta name="description" content="超星学习通的自动化客户端：视频、章节检测、课件、直播和作业自动完成。Windows 和 Android，开源免费。">
+  <meta name="description" content="超星学习通的自动化客户端：视频、章节检测、课件、直播和作业自动完成。1.3.6 用 Rust 重写，体积大幅缩小，手机版正式发布。Windows 和 Android，开源免费。">
   <meta name="color-scheme" content="light dark">
   <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
   <meta name="theme-color" content="#0b0b0c" media="(prefers-color-scheme: dark)">
   <meta property="og:title" content="学习通 PLUS">
-  <meta property="og:description" content="视频、章节检测、课件、直播和作业自动完成。Windows 和 Android，开源免费。">
+  <meta property="og:description" content="1.3.6：整个应用用 Rust 重写，下载体积大幅缩小，手机版正式发布。视频、章节检测、课件、直播和作业自动完成，开源免费。">
   <meta property="og:image" content="https://kerxs.github.io/XueXiTong-Plus/media/poster.jpg">
   <link rel="icon" href="media/favicon.png">
   <link rel="stylesheet" href="style.css">
@@ -19,6 +19,7 @@
     <div class="wrap nav-inner">
       <a class="brand" href="#top"><img src="media/icon.png" alt="" width="24" height="24"><span>学习通 PLUS</span></a>
       <nav class="links">
+        <a href="#new">1.3.6</a>
         <a href="#features">功能</a>
         <a href="#android">Android</a>
         <a href="#video">视频</a>
@@ -37,7 +38,8 @@
       <a class="release" href="https://github.com/Kerxs/XueXiTong-Plus/releases/latest">
         <span data-tag>最新版本</span><span class="dot" aria-hidden="true"></span><span>查看更新说明</span><span aria-hidden="true">→</span>
       </a>
-      <h1>超星学习通的自动化客户端。<span class="dim">视频、章节检测、课件、直播和作业，在电脑和手机上自动完成。</span></h1>
+      <h1>学习通 PLUS 1.3.6，整个应用用 Rust 重写。<span class="dim">下载体积大幅缩小，手机版正式发布。</span></h1>
+      <p class="lead">超星学习通的自动化客户端：视频、章节检测、课件、直播和作业，在电脑和手机上自动完成。</p>
       <div class="actions">
         <a class="btn" data-asset="setup" href="https://github.com/Kerxs/XueXiTong-Plus/releases/latest">下载 Windows 版</a>
         <a class="btn ghost" data-asset="apk" href="https://github.com/Kerxs/XueXiTong-Plus/releases/latest">下载 Android 版</a>
@@ -49,11 +51,50 @@
 
     <div class="stage wrap">
       <picture class="frame">
-        <source srcset="media/phone-light-tasks.webp" media="(max-width: 760px)" width="600" height="1272">
+        <source srcset="media/phone-light-tasks.webp" media="(max-width: 760px)" width="600" height="1263">
         <source srcset="media/run-dark.webp" media="(prefers-color-scheme: dark)">
-        <img src="media/run-light.webp" alt="运行面板：左边是课程、任务进度和日志，右边是正在看的视频和正在答的题" width="1800" height="1250">
+        <img src="media/run-light.webp" alt="运行面板：左边是课程、任务进度和日志，右边是正在看的视频和正在答的题" width="1800" height="1125">
       </picture>
     </div>
+
+    <section class="block wrap" id="new">
+      <div class="head2 reveal">
+        <h2>1.3.6 新在哪里</h2>
+        <p>电脑版的界面、任务进程、安装程序，和手机版的任务核心，都换成了 Rust。任务怎么处理和 1.3.5 逐条一致，下载的文件小了很多。</p>
+      </div>
+      <div class="sizes reveal" role="img" aria-label="下载体积：Windows 安装程序 73.0 MB 降到 12.3 MB，免安装 zip 85.5 MB 降到 13.4 MB，Android APK 47.9 MB 降到 14.6 MB">
+        <div class="size" style="--old: 73.0; --new: 12.3">
+          <span class="s-name">Windows 安装程序</span>
+          <span class="s-track"><span class="s-bar"></span></span>
+          <span class="s-num"><b>12.3 MB</b><s>73.0 MB</s></span>
+        </div>
+        <div class="size" style="--old: 85.5; --new: 13.4">
+          <span class="s-name">Windows 免安装 zip</span>
+          <span class="s-track"><span class="s-bar"></span></span>
+          <span class="s-num"><b>13.4 MB</b><s>85.5 MB</s></span>
+        </div>
+        <div class="size" style="--old: 47.9; --new: 14.6">
+          <span class="s-name">Android APK</span>
+          <span class="s-track"><span class="s-bar"></span></span>
+          <span class="s-num"><b>14.6 MB</b><s>47.9 MB</s></span>
+        </div>
+        <p class="s-note">灰色是 1.3.5 的大小。内容一样不少：验证码模型、视频预览和全部任务功能都在。</p>
+      </div>
+      <div class="cols3 ruled reveal">
+        <div>
+          <h3>手机版正式发布</h3>
+          <p>不再是测试版。和电脑版同一套任务核心，验证码用同一个模型识别；也能用局域网里的模型服务答题。</p>
+        </div>
+        <div>
+          <h3>签名的任务规则</h3>
+          <p>学习通接口的参数变化时，下次运行自动下载新的任务规则，不用重装。只接受开发者签名的规则包。</p>
+        </div>
+        <div>
+          <h3>直接升级</h3>
+          <p>1.3.5 的应用内更新会直接装上 1.3.6，账号和设置都保留；手机 APK 可以直接覆盖安装。</p>
+        </div>
+      </div>
+    </section>
 
     <section class="block wrap" id="features">
       <p class="statement reveal">选好课程，点“开始运行”。<span class="dim">它按章节顺序看完视频、做章节检测、读完课件和直播回放，作业也可以交给它。阅读、问卷、讨论这类必须本人完成的内容，会单独列出来提醒你。</span></p>
@@ -82,14 +123,14 @@
         <figure>
           <picture class="frame">
             <source srcset="media/panel-dark.webp" media="(prefers-color-scheme: dark)">
-            <img src="media/panel-light.webp" alt="可视化面板：视频预览和章节检测的答题情况" width="982" height="1396" loading="lazy">
+            <img src="media/panel-light.webp" alt="可视化面板：视频预览和章节检测的答题情况" width="1000" height="1082" loading="lazy">
           </picture>
           <figcaption>可视化面板</figcaption>
         </figure>
         <figure>
           <picture class="frame">
             <source srcset="media/phone-dark-quiz.webp" media="(prefers-color-scheme: dark)">
-            <img src="media/phone-light-quiz.webp" alt="手机答题页：章节检测已提交" width="600" height="1272" loading="lazy">
+            <img src="media/phone-light-quiz.webp" alt="手机答题页：章节检测已提交" width="600" height="1263" loading="lazy">
           </picture>
           <figcaption>手机上的答题记录</figcaption>
         </figure>
@@ -118,16 +159,16 @@
       <div class="wrap split">
         <div class="reveal">
           <h2>Android 版</h2>
-          <p class="body">和电脑版是同一套任务代码，界面也一致。开始前检查电池优化和流量节省，让任务在后台能联网；被系统结束后会自动重新开始。验证码识别用的是和电脑版相同的模型。</p>
+          <p class="body">1.3.6 起是正式版。和电脑版是同一套任务核心，界面也一致。开始前检查电池优化和流量节省，让任务在后台能联网；被系统结束后会自动重新开始。验证码识别用的是和电脑版相同的模型。</p>
           <p class="fine">Android 7.0 及以上 · 纯血鸿蒙不能安装</p>
         </div>
         <div class="phones reveal">
           <picture class="phone">
-            <img src="media/phone-light-tasks.webp" alt="手机运行面板：音视频任务进度" width="600" height="1272" loading="lazy">
+            <img src="media/phone-light-tasks.webp" alt="手机运行面板：音视频任务进度" width="600" height="1263" loading="lazy">
           </picture>
           <picture class="phone">
             <source srcset="media/phone-dark-auto.webp" media="(prefers-color-scheme: dark)">
-            <img src="media/phone-light-auto.webp" alt="手机设置：自动完成" width="600" height="1272" loading="lazy">
+            <img src="media/phone-light-auto.webp" alt="手机设置：自动完成" width="600" height="1263" loading="lazy">
           </picture>
         </div>
       </div>
@@ -149,7 +190,7 @@
         </div>
         <div>
           <h3>本机模型</h3>
-          <p>llama.cpp、Ollama、LM Studio。先启动模型服务，再点“自动检测本机模型”。仅电脑版。</p>
+          <p>llama.cpp、Ollama、LM Studio。电脑上点“自动检测本机模型”；手机上可以检测家里局域网里的模型服务。</p>
         </div>
       </div>
     </section>
@@ -165,8 +206,8 @@
           <p>账号、密码、API Key 和 cookies 加密保存在本机。日志里账号打码，密码和 Key 替换成 ***。</p>
         </div>
         <div>
-          <h3>只运行签名代码</h3>
-          <p>学习通接口变化时，任务代码的修复会在下次运行时下载，不用重装。只接受开发者签名的代码，出问题自动退回自带版本，设置里可以关闭。</p>
+          <h3>只接受签名的规则</h3>
+          <p>任务规则的更新只接受开发者签名的规则包，出问题自动退回内置规则，设置里可以关闭。</p>
         </div>
         <div>
           <h3>匿名统计</h3>
@@ -178,7 +219,7 @@
     <section class="block wrap" id="video">
       <div class="head2 reveal">
         <h2>介绍视频</h2>
-        <p>不到一分钟，看它运行起来是什么样。</p>
+        <p>一分钟：1.3.6 改了什么，运行起来是什么样。</p>
       </div>
       <div class="video reveal">
         <video class="v-wide" controls playsinline preload="none" poster="media/poster.jpg" aria-label="学习通 PLUS 介绍视频">
@@ -193,12 +234,21 @@
     <section class="block wrap" id="tutorial">
       <div class="head2 reveal">
         <h2>视频教程</h2>
-        <p>第一次打开时的四步设置：声明、账号、答题来源、开始使用。大约一分钟，跟着做就能开始运行。手机版的步骤相同。</p>
+        <p>从安装开始：四步设置，再点“识别课程”勾选要刷的课（不选就全部运行），然后开始运行。电脑版大约一分半，手机版大约一分钟。</p>
       </div>
-      <div class="video reveal">
-        <video controls playsinline preload="none" poster="media/poster-tutorial.jpg" aria-label="学习通 PLUS 视频教程：第一次使用">
-          <source src="media/tutorial.mp4" type="video/mp4">
-        </video>
+      <div class="tuts reveal">
+        <figure>
+          <video controls playsinline preload="none" poster="media/poster-tutorial.jpg" aria-label="视频教程：电脑版第一次使用">
+            <source src="media/tutorial.mp4" type="video/mp4">
+          </video>
+          <figcaption>电脑版</figcaption>
+        </figure>
+        <figure>
+          <video class="tall" controls playsinline preload="none" poster="media/poster-tutorial-phone.jpg" aria-label="视频教程：手机版第一次使用">
+            <source src="media/tutorial-phone.mp4" type="video/mp4">
+          </video>
+          <figcaption>手机版</figcaption>
+        </figure>
       </div>
     </section>
 
@@ -239,7 +289,11 @@
         </details>
         <details>
           <summary>安全吗？</summary>
-          <p>代码全部公开，可以自己查看和构建。账号、密码和 Key 加密保存在本机；应用内更新只接受本仓库发布的文件，并校验 SHA-256；任务代码更新只接受开发者签名的代码。</p>
+          <p>代码全部公开，可以自己查看和构建。账号、密码和 Key 加密保存在本机；应用内更新只接受本仓库发布的文件，并校验 SHA-256；任务规则更新只接受开发者签名的规则包。</p>
+        </details>
+        <details>
+          <summary>从 1.3.5 怎么升级？</summary>
+          <p>电脑：打开 1.3.5，应用内更新会下载并安装 1.3.6，或者直接运行新的安装程序；安装位置、账号和设置都保留。手机：直接安装新的 APK 覆盖旧版。</p>
         </details>
         <details>
           <summary>会不会被封号？</summary>

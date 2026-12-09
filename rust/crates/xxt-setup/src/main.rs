@@ -204,6 +204,10 @@ fn open(target: &str) {
     }
 }
 
+#[cfg(feature = "promo")]
+#[path = "../../xxt-desktop/src/promo.rs"]
+mod promo;
+
 fn main() {
     let log_path = std::env::temp_dir().join("xxtplus-setup.log");
     *LOG.lock().unwrap() = std::fs::File::create(&log_path).ok();
@@ -357,9 +361,34 @@ fn gui(args: &[String]) -> i32 {
             slint::CloseRequestResponse::HideWindow
         }
     });
+    #[cfg(feature = "promo")]
+    if let Some((x, y)) = std::env::var("XXTPLUS_WINDOW_POS").ok().and_then(|v| {
+        let (x, y) = v.split_once(',')?;
+        Some((x.trim().parse::<i32>().ok()?, y.trim().parse::<i32>().ok()?))
+    }) {
+        w.window().set_position(slint::PhysicalPosition::new(x, y));
+    }
     let _ = w.show();
     #[cfg(windows)]
     round_corners(hwnd_of(&w));
+    #[cfg(feature = "promo")]
+    {
+        let (a, b) = (w.as_weak(), w.as_weak());
+        promo::start(
+            &w,
+            promo::Hooks {
+                ui: Box::new(move |step: &str| {
+                    if let (Some(w), Some(v)) = (a.upgrade(), step.strip_prefix("theme=")) {
+                        w.global::<Theme>().set_dark(v == "dark");
+                    }
+                }),
+                dark: Box::new(move || b.upgrade().is_some_and(|w| w.global::<Theme>().get_dark())),
+                quit: Box::new(|| {
+                    let _ = slint::quit_event_loop();
+                }),
+            },
+        );
+    }
     #[cfg(debug_assertions)]
     if let Some(dir) = std::env::var_os("XXTPLUS_SETUP_SNAPSHOTS").map(PathBuf::from) {
         snapshots(&w, dir);

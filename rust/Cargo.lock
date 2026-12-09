@@ -7413,6 +7413,7 @@ version = "1.3.6"
 dependencies = [
  "chrono",
  "hex",
+ "i-slint-backend-testing",
  "once_cell",
  "parking_lot",
  "png",
@@ -7439,8 +7440,10 @@ version = "1.3.6"
 name = "xxt-setup"
 version = "1.3.6"
 dependencies = [
+ "i-slint-backend-testing",
  "liblzma",
  "png",
+ "serde_json",
  "slint",
  "slint-build",
  "windows-sys 0.60.2",

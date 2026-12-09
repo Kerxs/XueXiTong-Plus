@@ -364,6 +364,10 @@ impl From<TaskError> for RunEnd {
 /// A whole run with the settings in `config` (config.ini). Telemetry is configured by the caller
 /// (the worker knows the data folder); the queue is saved and sent here at the end.
 pub fn run(config: &Path) -> i32 {
+    #[cfg(feature = "promo")]
+    if crate::promo::active() {
+        return crate::promo::run();
+    }
     let ini = load_config(config);
     register_config_secrets(&ini);
     let common = Common::from_ini(&ini);
